@@ -1,3 +1,5 @@
+import {CeilingAccentPanel} from './ui/CeilingAccentPanel'
+import {isAccessory} from './state/accessoryColors'
 import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { targets, isSetup, lookup, type Id } from './catalog'
@@ -67,6 +69,7 @@ function App(){
   const [hovered,hover]=useState<Id|null>(null)
   const [labels,showLabels]=useState(false)
   const [roomView,setRoomView]=useState(false)
+  const [ceilingControls,setCeilingControls]=useState(false)
   const [roomFocus,setRoomFocus]=useState<RoomFocus|null>(null)
   const [balconyView,setBalconyView]=useState(false)
   const [windowView,setWindowView]=useState(false)
@@ -78,7 +81,7 @@ function App(){
   const main=useRef<HTMLElement>(null)
   const fail=useCallback(()=>{setWebgl(false);hover(null)},[])
   const ready=webgl?!!points.laptop:staticReady
-  const {state,send,reduced,motion,saved,reset,setLighting,setRgbIntensity,toggleRoomLight,setRoomLightOn,toggleLamp,toggleRightCurtain,toggleBalcony,setMusicVolume,toggleSfxMuted}=useBoot(ready,webgl)
+  const {state,send,reduced,motion,saved,reset,setLighting,setRgbIntensity,setAccessoryColor,setCeilingAccent,toggleRoomLight,setRoomLightOn,toggleLamp,toggleRightCurtain,toggleBalcony,setMusicVolume,toggleSfxMuted}=useBoot(ready,webgl)
   const sit=useCallback(()=>send({type:'SEAT_DOWN'}),[send])
   const audio=useSyncExternalStore(audioEngine.subscribe,audioEngine.getSnapshot)
   const weather=useSyncExternalStore(weatherStore.subscribe,weatherStore.getSnapshot)
@@ -139,6 +142,10 @@ function App(){
     hover(null);choose(null);setRoomFocus(null);setBalconyView(false);setWindowView(true)
   }
   function locate(id:Id|null){
+    if(explore&&id==='floor_lamp'){
+      hover(null);choose(null);dialog.current?.close()
+      audioEngine.playSfx('lamp');toggleLamp();return
+    }
     if((roomView||balconyView||windowView)&&id!=='left_curtain'&&id!=='right_curtain')return
     if(explore){
       if(screen.shelvesOpen&&screen.mode==='focused'&&!screen.story&&!screen.utility){
@@ -149,12 +156,6 @@ function App(){
         hover(null);choose(id);dialog.current?.close()
         audioEngine.playSfx('switch')
         toggleRoomLight()
-        return
-      }
-      if(id==='floor_lamp'){
-        hover(null);choose(id);dialog.current?.close()
-        audioEngine.playSfx('lamp')
-        toggleLamp()
         return
       }
       if(id==='right_curtain'){
@@ -183,6 +184,7 @@ function App(){
   }
   function replay(){
     setRoomFocus(null)
+    setCeilingControls(false)
     setBalconyView(false)
     setWindowView(false)
     setRoomView(false)
@@ -236,13 +238,10 @@ function App(){
     if(id==='left_curtain')return 'Toggle balcony ↗'
     if(id==='shelves'||id==='speaker')return 'Enter shelves ↗'
     if(isDisplay(id))return 'Open '+lookup(id).info+' ↗'
-    if(isUtility(id))return id==='clock'?'Live IST clock ↗':id==='water_bottle'?'Hydration note ↗':'Lighting mood ↗'
+    if(isAccessory(id))return 'Change RGB ↗'
+    if(isUtility(id))return id==='clock'?'Live IST clock ↗':id==='water_bottle'?'Hydration and inspection ↗':'Lighting mood ↗'
     const s=storyFor(id)
-    if(s){
-      if(id==='headphone_stand')return 'Inspect headphones ↗'
-      if(id==='controller_dock')return 'Inspect controller ↗'
-      return 'Inspect ↗'
-    }
+    if(s)return 'Inspect ↗'
     return id
   }
   const markers=<Markers state={state} position={position} live={webgl} locate={locate}/>
@@ -257,8 +256,12 @@ function App(){
     data-weather={weather.condition} data-day-phase={weather.dayPhase}
     data-reduced={reduced} data-ready={ready} data-lit={lit.room}>
     {explore&&<>
-      <header><h1>MURY <span>/ DESK ARCHIVE</span></h1>
+      <header><h1>MURY <span>/ ROOM ARCHIVE</span></h1>
         <div className="edition">
+          {webgl&&<button type="button" className="balcony-toggle room-view-toggle"
+            aria-pressed={saved.preferences.lampOn} onClick={()=>locate('floor_lamp')}>{saved.preferences.lampOn?'Floor lamp off':'Floor lamp on'}</button>}
+          {webgl&&roomView&&!roomFocus&&!balconyView&&!windowView&&<button type="button"
+            className="balcony-toggle room-view-toggle" onClick={()=>setCeilingControls(true)}>Ceiling LEDs</button>}
           {webgl&&!balconyView&&!windowView&&<button type="button" className="balcony-toggle room-view-toggle" aria-pressed={roomView}
             onClick={()=>{hover(null);choose(null);setRoomFocus(null);setRoomView(v=>!v)}}>{roomView?'Sit at desk':'Stand up'}</button>}
           <button className="balcony-toggle" aria-pressed={saved.preferences.balconyOpen} onClick={changeBalconyDoor}>
@@ -282,7 +285,7 @@ function App(){
     <section className={'stage'+(hovered?' targeting':'')} aria-label="Mitadru’s desk">
       {webgl?<Recovery fail={fail}><Suspense fallback={null}>
         <Stage screen={screen} roomView={roomView&&!windowView} roomFocus={roomFocus} focusRoom={setRoomFocus} balconyView={balconyView} enterBalcony={enterBalcony} windowView={windowView} enterWindow={enterWindowView} state={state} mood={MOOD_MAP[saved.preferences.lighting]}
-          brightness={saved.preferences.rgbIntensity} roomLightOn={saved.preferences.roomLightOn} lampOn={saved.preferences.lampOn}
+          brightness={saved.preferences.rgbIntensity} roomLightOn={saved.preferences.roomLightOn} lampOn={saved.preferences.lampOn} accessories={saved.preferences.accessories} ceilingAccent={saved.preferences.ceilingAccent}
           rightCurtainOpen={saved.preferences.rightCurtainOpen} balconyOpen={saved.preferences.balconyOpen}
           speakerPlaying={audio.actualPlaying} speakerVolume={audio.volume} weather={weather} onVolumeSave={setMusicVolume}
           reduced={reduced} send={send} project={setPoints} choose={locate} sit={sit} hover={hover} fail={fail}/>
@@ -372,10 +375,11 @@ function App(){
     </div>}
     {screen.shelvesOpen&&screen.mode==='focused'&&!screen.story&&!screen.utility&&<ShelfBar onPick={locate} onExit={screen.exit} onVolumeSave={setMusicVolume}/>}
     {screen.posterFocus&&screen.mode==='focused'&&<PosterBar posterId={screen.posterFocus} exit={screen.exit} fallback={!webgl}/>}
+    {ceilingControls&&<CeilingAccentPanel value={saved.preferences.ceilingAccent} onChange={setCeilingAccent} close={()=>setCeilingControls(false)}/>}
     {screen.story&&<Inspector id={screen.story} focus={screen} reduced={reduced} live={webgl}/>}
     {screen.display&&<DesktopScreen display={screen.display} mode={screen.mode} rect={screen.rect} exit={screen.exit} reduced={reduced}/>}
-    {screen.utility&&<UtilityPanel utility={screen.utility} bottleLive={webgl&&screen.utility==='water_bottle'} lighting={saved.preferences.lighting} brightness={saved.preferences.rgbIntensity}
-      hydrationMin={hydrationMin} setLighting={setLighting} setBrightness={setRgbIntensity} setHydrationMin={setHydrationMin} exit={screen.exit}/>}
+    {screen.utility&&<UtilityPanel focus={screen} utility={screen.utility} bottleLive={webgl&&screen.utility==='water_bottle'} lighting={saved.preferences.lighting} brightness={saved.preferences.rgbIntensity}
+      accessories={saved.preferences.accessories} setAccessoryColor={setAccessoryColor} hydrationMin={hydrationMin} setLighting={setLighting} setBrightness={setRgbIntensity} setHydrationMin={setHydrationMin} exit={screen.exit}/>}
   </main>
 }
 

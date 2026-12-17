@@ -115,7 +115,7 @@ export function MotionScreen({mode,rect,initialTab,exit,reduced}:Props){
                 {captions&&<div className="motion-caption">
                   {frame<80?'[01] Opening desk sequence — lighting & print cadence':
                     frame<160?'[02] Typography & 3D spatial transition pass':
-                    '[03] End card — MURY / DESK ARCHIVE VOL. 01'}
+                    '[03] End card — MURY / ROOM ARCHIVE VOL. 01'}
                 </div>}
               </div>
               <div className="motion-transport" role="group" aria-label="Reel playback controls">

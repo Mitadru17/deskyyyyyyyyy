@@ -1,13 +1,16 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import { createOutdoors } from '../src/scene/outdoors.ts'
+import { createServer } from 'vite'
 
-test('outdoor vistas are separate depth layers and remain compatible with rain', () => {
+test('outdoor vistas are separate depth layers and remain compatible with rain', async(t) => {
   const win = new T.Group(), balc = new T.Group()
   const winSky = new T.Mesh(new T.PlaneGeometry(), new T.MeshBasicMaterial())
   const balcSky = new T.Mesh(new T.PlaneGeometry(), new T.MeshBasicMaterial())
   const [sillPot, plantU, plantL, bigPlant] = Array.from({ length: 4 }, () => new T.Group())
+  const server=await createServer({configFile:false,cacheDir:'.vite-city-depth-test',server:{middlewareMode:true,watch:null}})
+  t.after(()=>server.close())
+  const {createOutdoors}=await server.ssrLoadModule('/src/scene/outdoors.ts')
   const effect = createOutdoors({ roomNodes: { win, balc, winSky, balcSky, sillPot, plantU, plantL, bigPlant } })
   globalThis.HTMLCanvasElement = class {}
   try {

@@ -85,7 +85,7 @@ export function DevScreen({mode,rect,initialTab,exit,reduced}:Props){
                 <span className="dev-badge">DRAFT PROFILE · PENDING OWNER APPROVAL</span>
                 <h3>MITADRU ROY</h3>
                 <p>Creative developer and visual designer building interactive web systems, 3D environments and experimental editorial interfaces.</p>
-                <p>This workstation is the code hub of MURY / DESK ARCHIVE. Verified biographical details, resume and external links will be attached once supplied by the owner.</p>
+                <p>This workstation is the code hub of MURY / ROOM ARCHIVE. Verified biographical details, resume and external links will be attached once supplied by the owner.</p>
                 <div className="dev-kv">
                   <div><b>LOCATION:</b> Bengaluru, India (Asia/Kolkata · IST)</div>
                   <div><b>FOCUS:</b> Creative Web · WebGL · Editorial UI · Motion</div>

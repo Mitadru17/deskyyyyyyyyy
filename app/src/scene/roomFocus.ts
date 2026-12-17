@@ -1,10 +1,11 @@
 import * as T from 'three'
 import {editorialPrints,type EditorialPrint} from './editorialWall'
+import {COUCH_NAME} from './couchReveal'
 
-export type RoomFocus='tv'|'console'|'minibar'|EditorialPrint
+export type RoomFocus='tv'|'console'|'minibar'|'couch'|EditorialPrint
 export {editorialPrints}
 export const roomFocusLabels={
-  tv:'Television',console:'PS5',minibar:'Minibar',
+  tv:'Television',console:'PS5',minibar:'Minibar',couch:'Couch',
   room_poster_01:'Afterimage',room_poster_02:'Blue Hour',room_poster_03:'Counterform',
   room_poster_04:'Field Notes',room_poster_05:'Soft Circuit',room_poster_06:'No. 06',
 } satisfies Record<RoomFocus,string>
@@ -12,9 +13,9 @@ export const isRoomPoster=(id:RoomFocus|null):id is EditorialPrint=>!!id&&id.sta
 
 type Extent=[number,number]
 const mounts={
-  tv:'media_tv_replaceable',console:'media_console_replaceable',minibar:'lounge_minibar',
+  tv:'media_tv_replaceable',console:'media_console_replaceable',minibar:'lounge_minibar',couch:COUCH_NAME,
 } as const
-const blockers=['gaming_chair','two_seat_linen_sofa','desk','interior rear wall'] as const
+const blockers=['gaming_chair',COUCH_NAME,'desk','interior rear wall'] as const
 const front=new T.Vector3(0,0,1),right=new T.Vector3(1,0,0)
 const corners=(min:T.Vector3,max:T.Vector3)=>
   Array.from({length:8},(_,i)=>new T.Vector3(i&1?max.x:min.x,i&2?max.y:min.y,i&4?max.z:min.z))
@@ -42,6 +43,11 @@ export function createRoomFocusPicker(root:T.Object3D){
     const node=root.getObjectByName(name)
     return node?[node]:[]
   })
+  const couchOccluders=occluders.filter(n=>n.name!==COUCH_NAME)
+  for(const name of ['slouched_olive_bean_bag','upright_russet_bean_bag']){
+    const node=root.getObjectByName(name)
+    if(node)couchOccluders.push(node)
+  }
   const plane=new T.Plane(),normal=new T.Vector3(),centre=new T.Vector3(),intersection=new T.Vector3()
   return (ray:T.Raycaster):RoomFocus|null=>{
     let id:RoomFocus|null=null
@@ -69,7 +75,7 @@ export function createRoomFocusPicker(root:T.Object3D){
     const far=ray.far
     ray.far=Math.max(ray.near,distance-.012)
     try{
-      if(ray.intersectObjects(occluders,true).some(h=>drawn(h.object)))return null
+      if(ray.intersectObjects(id==='couch'?couchOccluders:occluders,true).some(h=>drawn(h.object)))return null
     }finally{ray.far=far}
     return id
   }
@@ -79,7 +85,7 @@ export function createRoomFocusPicker(root:T.Object3D){
 export function setRoomFocus(camera:T.PerspectiveCamera,root:T.Object3D,id:RoomFocus,w:number,h:number){
   if(!w||!h)return false
   const node=root.getObjectByName(
-    id==='tv'?'media_tv_screen':id==='console'?mounts.console:id==='minibar'?mounts.minibar:id,
+    isRoomPoster(id)?id:id==='tv'?'media_tv_screen':mounts[id],
   )
   if(!node)return false
   node.updateWorldMatrix(true,true)
@@ -96,6 +102,11 @@ export function setRoomFocus(camera:T.PerspectiveCamera,root:T.Object3D,id:RoomF
     centre.copy(node.localToWorld(new T.Vector3(-.06,.44,.09)))
     positions=corners(new T.Vector3(-.46,.006,-.225),new T.Vector3(.41,.905,.61)).map(v=>node.localToWorld(v))
     distance=1.46;side=.16;lift=.19
+  }else if(id==='couch'){
+    const tall=w/h<1.12
+    centre.copy(node.localToWorld(new T.Vector3(tall?.235:.15,.43,.075)))
+    positions=corners(new T.Vector3(tall?-.38:-.78,.075,-.37),new T.Vector3(.785,.755,.36)).map(v=>node.localToWorld(v))
+    distance=tall?1.06:1.46;side=.10;lift=tall?.52:.61
   }else{
     const bounds=new T.Box3().setFromObject(node)
     if(bounds.isEmpty())return false

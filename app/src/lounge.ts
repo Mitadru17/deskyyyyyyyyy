@@ -1,7 +1,8 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {group,type Kit,type Vec} from './kit'
-import {paint} from './textures'
+import {paint,randomSequence} from './textures'
+import {addCouchRemote,COUCH_BACK,COUCH_SEAT} from './scene/couchReveal'
 
 export function addLounge(k:Kit,room:T.Group){
   const {box,mesh,cord}=k
@@ -64,11 +65,14 @@ export function addLounge(k:Kit,room:T.Group){
     }
   }
   for(const x of [-.311,.311]){
-    cushion(sofa,[x,.322,.035],[.604,.120,.54],.052,linen)
+    const seat=cushion(sofa,[x,.322,.035],[.604,.120,.54],.052,linen)
+    if(x>0)seat.name=COUCH_SEAT
     cord(sofa,[[x-.28,.328,.238],[x-.247,.332,.298],[x-.114,.334,.304],[x+.114,.334,.304],[x+.247,.332,.298],[x+.28,.328,.238]],.0026,'#73685e')
-    cushion(sofa,[x,.512,-.184],[.594,.333,.154],.073,linen,x<0?-.015:.024,-.11)
+    const back=cushion(sofa,[x,.512,-.184],[.594,.333,.154],.073,linen,x<0?-.015:.024,-.11)
+    if(x>0)back.name=COUCH_BACK
   }
   cushion(sofa,[-.50,.47,.15],[.24,.243,.09],.042,terra,-.34,-.25).name='room_sofa_accent_cushion'
+  addCouchRemote(k,sofa)
 
   // Side bouquet on a wall-supported ledge. No legs or vase in the balcony walking lane.
   const flowers=group(room,'lounge_side_flowers',[-3.27,-.10,-.25])
@@ -115,35 +119,116 @@ export function addLounge(k:Kit,room:T.Group){
   })
   for(const batch of [stems,leaves,blush,cream,centers])batch.instanceMatrix.needsUpdate=true
 
-  function sack(name:string,at:Vec,tall:number,wide:number,deep:number,slant:number,material:T.Material,seamColor:string){
-    const bag=group(room,name,at);k.contact(bag,0,0,wide*2.14,deep*2.15)
-    const surface=(u:number,v:number)=>{
-      const theta=u*2*Math.PI, fullness=Math.pow(Math.sin(Math.PI*v),.65)*(1.16-.5*v)
-      const wrinkles=(.019*Math.sin(theta*5+v*8)+.014*Math.sin(theta*9-v*14))*(1-.75*v)
+  // A tightly woven upholstery, shared by both bags. Uneven staple fibers
+  // break reflections without retessellating the soft seat when it moves.
+  const bagWeave=paint(128,128,c=>{
+    const rand=randomSequence(566)
+    c.fillStyle='#ada8a0';c.fillRect(0,0,128,128)
+    for(let y=0;y<128;y+=3)for(let x=0;x<128;x+=4){
+      c.fillStyle=((x/4+y/3)%2===0)?'#ccc6bb':'#8e8a85'
+      c.fillRect(x,y,3.8,1.25+rand()*.45)
+      c.fillStyle='#c2bcb0aa';c.fillRect(x+2,y,1.05,2.8)
+    }
+    for(let i=0;i<190;i++){
+      c.fillStyle=rand()>.42?'#e0d9cc7d':'#5a55517f'
+      c.fillRect(rand()*128,rand()*128,.35+rand()*1.5,.34)
+    }
+  })
+  bagWeave.wrapS=bagWeave.wrapT=T.RepeatWrapping;bagWeave.repeat.set(12,10)
+  const upholstery=(color:string)=>new T.MeshPhysicalMaterial({
+    color,map:bagWeave,bumpMap:bagWeave,bumpScale:.00085,roughness:.91,
+    sheen:.44,sheenRoughness:.86,sheenColor:new T.Color('#b9afa4'),envMapIntensity:.32,
+  })
+
+  function loungeBag(name:string,at:Vec,min:Vec,max:Vec,highBack:boolean,color:string,weltDye:string,threadDye:string){
+    const bag=group(room,name,at)
+    const wide=(max[0]-min[0])/2,deep=(max[2]-min[2])/2
+    k.contact(bag,(max[0]+min[0])/2,(max[2]+min[2])/2,wide*2.28,deep*2.29)
+    function raw(u:number,v:number){
+      const a=u*2*Math.PI,x=Math.cos(a),z=Math.sin(a)
+      const lower=v<.40,t=lower?v/.40:(v-.40)/.60
+      const r=lower?Math.sin(t*Math.PI/2)**.62:Math.cos(t*Math.PI/2)**.78
+      const back=T.MathUtils.smoothstep(-z*r,.11,.73)
+      const shoulder=T.MathUtils.smoothstep(1-r,0,.22)
+      const flank=T.MathUtils.smoothstep(Math.abs(x*r),.33,.79)*shoulder
+      const front=T.MathUtils.smoothstep(z*r,.27,.76)*shoulder
+      const easeFloor=lower?Math.pow(t,3.8):1
+      // The top is a deep seat well and padded side rolls, not a pointed crown.
+      const crown=lower?0:.208*Math.sin(t*Math.PI/2)
+        +(highBack?.82:.69)*back*shoulder+.172*flank*(1-.72*back)+.090*front
+      const ripple=.008*Math.sin(a*7+v*17)*Math.sin(v*Math.PI)*Math.min(1,2*r)
+      const frontWide=1+.07*z*r-.035*(z<0?back:0)
       return new T.Vector3(
-        Math.cos(theta)*(fullness+wrinkles)*wide+slant*v*v,
-        tall*v+.016*fullness*Math.cos(theta+v*4),
-        Math.sin(theta)*(fullness+wrinkles)*deep+.065*v*v,
+        x*(r+ripple)*frontWide+(highBack?-.038:.027)*back*shoulder,
+        .137*easeFloor+crown+ripple*.17,
+        z*(r+ripple)+.035*r*r*(1-z*z),
       )
     }
-    const geo=new T.PlaneGeometry(1,1,48,36),p=geo.attributes.position
-    for(let i=0;i<p.count;i++){const point=surface(p.getX(i)+.5,p.getY(i)+.5);p.setXYZ(i,point.x,point.y,point.z)}
-    const ix=geo.index!
-    for(let i=0;i<ix.count;i+=3){const a=ix.getX(i+1);ix.setX(i+1,ix.getX(i+2));ix.setX(i+2,a)}
-    geo.computeVertexNormals()
-    mesh(bag,geo,[0,0,0],material).name='asymmetric weighted fabric shell'
-    for(const u of [.12,.52,.83]){
-      const points:Vec[]=Array.from({length:15},(_,i)=>{
-        const v=.07+i*.062,point=surface(u,v)
-        point.x+=Math.cos(u*2*Math.PI)*.0018;point.z+=Math.sin(u*2*Math.PI)*.0018
-        return [point.x,point.y,point.z]
-      })
-      cord(bag,points,.0019,seamColor).name='curved topstitched panel join'
+    const nx=64,ny=34
+    // Normalize to the previous bag envelopes so drag footprint and settling
+    // contacts still agree with the actual visible model.
+    const extent=new T.Box3()
+    for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++)extent.expandByPoint(raw(i/nx,j/ny))
+    const size=extent.getSize(new T.Vector3())
+    const surface=(u:number,v:number)=>{
+      const p=raw(u,v).sub(extent.min).divide(size)
+      return new T.Vector3(T.MathUtils.lerp(min[0],max[0],p.x),
+        T.MathUtils.lerp(0,max[1],p.y),T.MathUtils.lerp(min[2],max[2],p.z))
     }
-    return bag
+    const shape=new T.PlaneGeometry(1,1,nx,ny),p=shape.attributes.position,uv=shape.attributes.uv
+    for(let i=0;i<p.count;i++){
+      const u=p.getX(i)+.5,v=p.getY(i)+.5,q=surface(u,v)
+      p.setXYZ(i,q.x,q.y,q.z)
+      if(v>.43)uv.setXY(i,(q.x-min[0])/(max[0]-min[0]),(q.z-min[2])/(max[2]-min[2]))
+    }
+    const ix=shape.index!
+    for(let i=0;i<ix.count;i+=3){const a=ix.getX(i+1);ix.setX(i+1,ix.getX(i+2));ix.setX(i+2,a)}
+    shape.computeVertexNormals()
+    // Eliminate the UV wrap's lighting seam without adding vertices.
+    const normals=shape.attributes.normal
+    for(let j=0;j<=ny;j++){
+      const first=j*(nx+1),last=first+nx
+      const n=new T.Vector3().fromBufferAttribute(normals,first)
+        .add(new T.Vector3().fromBufferAttribute(normals,last)).normalize()
+      normals.setXYZ(first,n.x,n.y,n.z);normals.setXYZ(last,n.x,n.y,n.z)
+    }
+    mesh(bag,shape,[0,0,0],upholstery(color)).name='asymmetric weighted fabric shell'
+
+    const seam=(u:number,v:number,top=false)=>{
+      const a=u*2*Math.PI,p=surface(u,v)
+      return p.add(top?new T.Vector3(0,.002,0):new T.Vector3(Math.cos(a)*.0018,.0005,Math.sin(a)*.0018))
+    }
+    const welt=(name:string,points:T.Vector3[],color:string,radius:number,closed=false)=>{
+      const path=new T.CatmullRomCurve3(points,closed)
+      const geo=new T.TubeGeometry(path,points.length, radius,5,closed)
+      const trim=mesh(bag,geo,[0,0,0],color)
+      trim.name=name;trim.castShadow=false
+    }
+    welt('continuous upholstered base welt',Array.from({length:64},(_,i)=>seam(i/64,.40)),weltDye,.0024,true)
+    for(const side of [.57,.91]){
+      const panel=Array.from({length:18},(_,i)=>seam(side+.09*(i/17),.43+(i/17)*.26,true))
+      welt('swept side panel join',panel,weltDye,.00155)
+    }
+    const stitches:number[]=[]
+    for(let i=0;i<84;i++){
+      const u=i/84,a=u*Math.PI*2,sa=seam(u,.575,true),sb=seam(u+.0058,.575,true)
+      const pa=sa.clone().add(new T.Vector3(Math.cos(a)*.0015,0,Math.sin(a)*.0015))
+      const pb=sb.clone().add(new T.Vector3(Math.cos(a)*.0015,0,Math.sin(a)*.0015))
+      for(const q of [sa,sb,pa,pa,sb,pb])stitches.push(...q.toArray())
+    }
+    const stitchGeo=new T.BufferGeometry()
+    stitchGeo.setAttribute('position',new T.Float32BufferAttribute(stitches,3));stitchGeo.computeVertexNormals()
+    const thread=mesh(bag,stitchGeo,[0,0,0],new T.MeshStandardMaterial({color:threadDye,roughness:.88,side:T.DoubleSide}))
+    thread.name='fine stitch along seat panel';thread.castShadow=false
+    const rear=Array.from({length:15},(_,i)=>seam(.718+i*.004,.342))
+    welt('concealed rear zipper cloth welt',rear,weltDye,.0027)
+    welt('zip track below the rear fabric flap',rear.map(q=>q.clone().add(new T.Vector3(0,-.0037,.0005))),'#4c4645',.0012)
+    const pull=rear.at(-1)!
+    const tab=box(bag,[pull.x,pull.y-.0062,pull.z+.0019],[.011,.003,.006],'#6a6058',.0015)
+    tab.name='tucked flat zipper pull';tab.castShadow=false
   }
-  sack('slouched_olive_bean_bag',[-2.57,-.74,.87],.39,.35,.30,.13,fabric('#666d61'),'#66675e')
-  sack('upright_russet_bean_bag',[-1.80,-.74,1.21],.54,.31,.33,-.09,fabric('#8a6960'),'#856961')
+  loungeBag('slouched_olive_bean_bag',[-2.57,-.74,.87],[-.3025,0,-.2708],[.3491,.39,.2907],false,'#697665','#596252','#8c9880')
+  loungeBag('upright_russet_bean_bag',[-1.80,-.74,1.21],[-.3092,0,-.2988],[.2771,.54,.3185],true,'#966d62','#775850','#b19081')
   for(const name of ['two_seat_linen_sofa','slouched_olive_bean_bag','upright_russet_bean_bag']){
     room.getObjectByName(name)?.traverse(node=>{node.userData.roomExtent=true;node.userData.decoration=true})
   }

@@ -1,9 +1,11 @@
+import {accessoryColors,accessoryDefaults,isAccessory,type AccessoryColors,type AccessoryId} from './state/accessoryColors'
 import * as T from 'three'
 import {paint} from './textures'
 import {power,rows,columns,threshold,type Boot,type Mask,type Paper} from './state/boot'
 import type {Desk} from './scene'
 import type {WeatherSnapshot} from './env/weatherProvider'
 import type {GlbEmissiveBinding} from './scene/glbLoader'
+import { positionRightWindowCurtains } from './scene/curtain'
 
 export type Mood = 'late_shift' | 'print_room' | 'after_hours' | 'lights_low'
 export interface MoodConfig {
@@ -74,11 +76,11 @@ export function lighting(desk:Desk){
     return {id,node,plane,erase}
   })
   const clock=desk.objects.get('clock')!.getObjectByName('clock_face')!
-  const rgb:{mat:T.MeshBasicMaterial,color:T.Color}[]=[]
+  const rgb:{mat:T.MeshBasicMaterial,color:T.Color,accessory?:AccessoryId}[]=[]
   const green=(desk.objects.get('laptop')!.getObjectByName('key_deck')!.children[0] as T.Mesh<T.BoxGeometry,T.MeshBasicMaterial>).material
   desk.root.traverse(o=>{
-    if(!(o instanceof T.Mesh)||o.material.userData?.type!=='lit'||o.material===green)return
-    rgb.push({mat:o.material,color:o.material.color.clone()})
+    if(!(o instanceof T.Mesh)||(!isAccessory(o.userData.accessoryAccent)&&o.material.userData?.type!=='lit')||o.material===green)return
+    rgb.push({mat:o.material,color:o.material.color.clone(),accessory:isAccessory(o.userData.accessoryAccent)?o.userData.accessoryAccent:undefined})
   })
   const tracks=new Map<string,{from:number,to:number,value:number,start:number}>()
   const roomSwitches=(['switch_room','switch_laptop','switch_monitors'] as const).map(id=>
@@ -105,6 +107,7 @@ export function lighting(desk:Desk){
     spillMult=0.6,
     glbSpeakerVolKnob?:T.Object3D,
     sky?:Pick<WeatherSnapshot,'dayPhase'|'condition'>,
+    accessories:AccessoryColors=accessoryDefaults,
   ){
     moving=false
     const p=power(s)
@@ -132,10 +135,7 @@ export function lighting(desk:Desk){
     curtainsMoving=rCurt!==lastRight||bCurt!==lastBalcony
     lastRight=rCurt;lastBalcony=bCurt
     // Animate right window curtains smoothly
-    rcLeft.position.x=T.MathUtils.lerp(-.12,-.33,rCurt)
-    rcLeft.scale.x=T.MathUtils.lerp(1.01,.42,rCurt)
-    rcRight.position.x=T.MathUtils.lerp(.12,.29,rCurt)
-    rcRight.scale.x=T.MathUtils.lerp(1.01,.42,rCurt)
+    positionRightWindowCurtains(rcLeft,rcRight,rCurt)
     shapeRightLeft(rCurt);shapeRightRight(rCurt)
     winSpill.color.set(spillColor)
     winSpill.intensity=(0.06+0.48*rCurt*spillMult)*Math.max(0.25,Number(effectiveRoom))+desk.roomNodes.daylight.update(sky,rCurt)
@@ -169,7 +169,11 @@ export function lighting(desk:Desk){
     green.color.set('#54f2a4').multiplyScalar(lap)
     const rgbLevel=fade('rgb',p.tablet)*(0.25+(bright-0.25)*1.1)
     const {pink:pinkCol,cyan:cyanCol}=palette[mood]
-    for(const {mat,color} of rgb)mat.color.copy(color).multiplyScalar(rgbLevel)
+    for(const {mat,color,accessory} of rgb){
+      const tint=accessory&&accessories[accessory]
+      if(tint&&s.phase==='explore')mat.color.set(accessoryColors[tint]).multiplyScalar(tint==='off'?1:rgbLevel)
+      else mat.color.copy(color).multiplyScalar(rgbLevel)
+    }
     for(const b of glbEmissives){
       if(b.role==='lamp_shade'){
         b.material.emissive.copy(b.baseEmissive)
@@ -184,6 +188,13 @@ export function lighting(desk:Desk){
         continue
       }
       const level=b.role==='laptop_keys'?lap:b.role==='bank_led'?bank:rgbLevel
+      const tint=b.accessory&&accessories[b.accessory]
+      if(tint&&s.phase==='explore'){
+        b.material.color.set(accessoryColors[tint])
+        b.material.emissive.set(accessoryColors[tint])
+        b.material.emissiveIntensity=tint==='off'?0:b.baseIntensity*rgbLevel
+        continue
+      }
       if(b.role==='rgb_pink'){
         b.material.emissive.copy(pinkCol)
         b.material.color.copy(pinkCol)

@@ -25,7 +25,7 @@ test('room props respond on their actual meshes and stay independent of the desk
     assert(pillow.position.distanceTo(first)>.3)
     r.toggle('pillow');r.update(100,true)
     assert(pillow.position.equals(first))
-    assert.equal(r.toggle('tv').tv,false);assert.equal(screen.visible,false)
+    assert.equal(screen.visible,false)
     r.toggle('tv');assert.equal(screen.visible,true)
     assert.equal(screen.userData.input,'archive-channel')
     assert.equal(r.toggle('console').console,true);assert.equal(screen.userData.input,'game-ready')

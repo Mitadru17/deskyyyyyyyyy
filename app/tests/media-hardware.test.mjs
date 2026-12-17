@@ -45,6 +45,7 @@ test('room hardware uses one real controller asset in three independent mounts',
     const getMesh=x=>{let mesh;x.traverse(o=>{if(o.isMesh)mesh=o});return mesh}
     const original=getMesh(source)
     assert(original.castShadow&&original.receiveShadow)
+    assert.equal(original.material.side,T.DoubleSide,'the inner surface stops scan gaps revealing the room')
     assert.equal(original.geometry.index.count/3,18336)
     kit.root.updateMatrixWorld(true)
     const bounds=x=>new T.Box3().setFromObject(x,true)

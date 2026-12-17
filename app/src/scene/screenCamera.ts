@@ -16,11 +16,11 @@ export type ChairMode='prewake'|'waking'|'standing'|'seating'|null
 export function setBalconyView(camera:PerspectiveCamera,w:number,h:number){
   const middle=(BALCONY_OPENING.left+BALCONY_OPENING.right)/2
   camera.aspect=w/h
-  // Pause just beyond the threshold, where the deck and street below the rail are both readable.
-  camera.position.set(middle-.118,.54,-.74)
-  camera.lookAt(middle-1.19,-.20,-2.33)
+  // An eye-height pause, with the rail below the city rather than bisecting it.
+  camera.position.set(middle-.18,.72,-.83)
+  camera.lookAt(middle-1.38,.11,-2.68)
   camera.clearViewOffset()
-  camera.fov=w/h<1.1?65:53
+  camera.fov=w/h<1.1?65:61
   camera.updateProjectionMatrix()
   camera.updateMatrixWorld()
 }

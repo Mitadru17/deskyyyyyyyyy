@@ -5,9 +5,11 @@ import { dust, paint, poster, slate, randomSequence } from './textures'
 import { addProps, keys } from './props'
 import { addGamingChair } from './chair'
 import { addLounge } from './lounge'
+import {addStudioShelf} from './scene/studioShelf'
 import { addWorkNotes } from './scene/workNotes'
 import { addMinibar } from './scene/minibar'
 import { addMediaSetup } from './scene/mediaSetup'
+import { addCoffeeStation } from "./scene/coffeeStation"
 import { addEditorialWall } from './scene/editorialWall'
 import { addBedroom } from './bedroom'
 import { addCeilingLight } from './ceilingLight'
@@ -76,9 +78,11 @@ function room(k:Kit) {
   addEditorialWall(wall)
   addLounge(k,env)
   addBedroom(k,env)
+  addStudioShelf(k,env)
   const ceilingLight=addCeilingLight(k,env)
   addMinibar(k,env)
   addMediaSetup(k,env)
+  addCoffeeStation(k,env)
 
   const wash=haze(wall,[.07,.38,.002],1.81,1.5,'#273cff',.77)
   haze(wall,[.85,.33,.003],1.2,1.43,'#ff885a',.32)
@@ -107,10 +111,11 @@ function room(k:Kit) {
   winSky.userData.roomExtent=true
 
   // Sill flowerpot on window sill (decorative gentle plant)
-  const sillPot=group(win,'sill_flower',[.015,-.39,.039])
+  const sillPot=group(win,'sill_flower',[.116,-.394,.046])
   sillPot.userData.decoration=true
   sillPot.userData.ownModel=true
-  const sillPotModel=addPlant(k,sillPot,'flowers','#936752',13)
+  const sillPotModel=addPlant(k,sillPot,'flowers','#a7735b',13)
+  sillPotModel.crown.scale.y=1.08
 
   // Right curtains (independent animated curtain panels)
   // The hardware is room-side of the sill and pot for the full travel.

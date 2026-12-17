@@ -60,8 +60,9 @@ export function addProps(k: Kit, parents:PropParents){
     oval(mouse,[0,.044,-.02],[.009,.011,.025],ink),
   ]) m.userData.proxyVisual=true
 
-  const watch=rest('watch',mat,-.431,0,.286,.17,.106,[0,.021,0])
-  watch.rotation.y=1.01
+  // Pair the case and watch behind the mouse lane; the long band runs front-to-back.
+  const watch=rest('watch',mat,.397,0,-.017,.084,.213,[0,.021,0])
+  watch.rotation.y=.17
   tag(box(watch,[0,.004,0],[.025,.008,.186],'#3d2623',.004))
   tag(cyl(watch,[0,.009,0],.031,.016,'#b2afaa'))
   tag(cyl(watch,[0,.018,0],.026,.002,'#f2ebd7'))
@@ -73,7 +74,9 @@ export function addProps(k: Kit, parents:PropParents){
 
   const dock=rest('controller_dock',mat,-.056,0,-.065,.174,.107,[0,.019,.057])
   tag(box(dock,[0,.021,0],[.173,.042,.11],black,.009))
-  tag(box(dock,[0,.012,.055],[.147,.002,.001],pink,0,'lit'))
+  const dockGlow=tag(box(dock,[0,.012,.055],[.147,.002,.001],pink,0,'lit'))
+  dockGlow.material=dockGlow.material.clone()
+  dockGlow.userData.accessoryAccent='controller_dock'
   tag(box(dock,[0,.0565,.001],[.081,.029,.041],dark,.006))
   const seat=group(dock,'seat',[0,.042,0])
   const controller=object('controller',seat,[0,0,0],[0,.071,.02])
@@ -92,9 +95,13 @@ export function addProps(k: Kit, parents:PropParents){
   // Headphone stand placed in right cleared desk bay
   const stand=rest('headphone_stand',mat,.82,0,-.155,.165,.133,[0,.074,.012])
   tag(box(stand,[0,.009,0],[.155,.018,.121],black,.008))
-  tag(box(stand,[0,.009,.061],[.135,.003,.001],cyan,0,'lit'))
+  const standBaseGlow=tag(box(stand,[0,.009,.061],[.135,.003,.001],cyan,0,'lit'))
+  standBaseGlow.material=standBaseGlow.material.clone()
+  standBaseGlow.userData.accessoryAccent='headphone_stand'
   tag(box(stand,[0,.165,-.03],[.02,.315,.025],dark,.005))
-  tag(box(stand,[0,.16,-.017],[.004,.277,.001],pink,0,'lit'))
+  const standColumnGlow=tag(box(stand,[0,.16,-.017],[.004,.277,.001],pink,0,'lit'))
+  standColumnGlow.material=standColumnGlow.material.clone()
+  standColumnGlow.userData.accessoryAccent='headphone_stand'
   tag(box(stand,[0,.31,0],[.064,.013,.091],black,.006))
   tag(box(stand,[0,.32,.012],[.012,.008,.042],black,.003))
   const saddle=group(stand,'saddle',[0,.324,.012])
@@ -109,7 +116,7 @@ export function addProps(k: Kit, parents:PropParents){
     oval(cup,[0,0,.037],[.052,.084,.024],black)
   }
 
-  const buds=rest('earbuds',mat,.205,0,.003,.079,.047,[0,.026,.016])
+  const buds=rest('earbuds',mat,.279,0,.027,.079,.047,[0,.026,.016])
   buds.rotation.y=-.15
   tag(box(buds,[0,.023,0],[.075,.046,.048],'#edece9',.018))
   tag(box(buds,[0,.031,.024],[.061,.001,.0008],trim))

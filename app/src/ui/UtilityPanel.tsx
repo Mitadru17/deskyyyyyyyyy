@@ -1,7 +1,9 @@
+import {accessoryColors,isAccessory,type AccessoryColors,type AccessoryColor,type AccessoryId} from '../state/accessoryColors'
 import {useEffect,useLayoutEffect,useRef,useState,useSyncExternalStore} from 'react'
 import {conditionLabel,weatherStore} from '../env/weatherProvider'
 import type {Saved} from '../state/storage'
-import type {UtilityId} from '../state/screen'
+import type {Focus,UtilityId} from '../state/screen'
+import {TURN_STEP,useInspectionTurn} from './useInspectionTurn'
 import './utility.css'
 
 type MoodKey=Saved['preferences']['lighting']
@@ -31,7 +33,10 @@ const clockDateFmt=new Intl.DateTimeFormat('en-IN',{
 
 type Props={
   utility:UtilityId
+  focus:Focus
   bottleLive:boolean
+  accessories:AccessoryColors
+  setAccessoryColor:(id:AccessoryId,color:AccessoryColor|null)=>void
   lighting:MoodKey
   brightness:number
   hydrationMin:number
@@ -41,8 +46,10 @@ type Props={
   exit:()=>void
 }
 
-export function UtilityPanel({utility,bottleLive,lighting,brightness,hydrationMin,setLighting,setBrightness,setHydrationMin,exit}:Props){
+export function UtilityPanel({utility,focus,bottleLive,accessories,setAccessoryColor,lighting,brightness,hydrationMin,setLighting,setBrightness,setHydrationMin,exit}:Props){
   const dialog=useRef<HTMLDialogElement>(null)
+  const bottleTurn=useInspectionTurn(focus,true,bottleLive)
+  const {angle,ready,turn}=bottleTurn
   const [now,setNow]=useState(()=>new Date())
   const weather=useSyncExternalStore(weatherStore.subscribe,weatherStore.getSnapshot)
 
@@ -58,23 +65,46 @@ export function UtilityPanel({utility,bottleLive,lighting,brightness,hydrationMi
     return ()=>window.clearInterval(id)
   },[utility])
 
+  const accessory=isAccessory(utility)?utility:null
+  const title=accessory?(accessory==='controller_dock'?'Controller dock RGB':'Headphone stand RGB')
+    :utility==='clock'?'Bengaluru desk clock':utility==='water_bottle'?'Water bottle and hydration':'RGB lighting pad'
   const weatherBadge=weather.tempC!==null
     ?`${weather.tempC}°C · ${weather.status==='stale'?'LAST KNOWN':conditionLabel(weather.condition)}`
     :'TEMP — / WEATHER UNAVAILABLE'
 
   return <dialog ref={dialog} className="utility-panel" data-utility={utility} data-bottle-live={bottleLive||undefined}
-    aria-label={utility==='clock'?'Bengaluru desk clock':utility==='water_bottle'?'Hydration reminder':'RGB lighting pad'}
-    onClick={e=>{if(e.target===dialog.current)exit()}}
+    aria-label={title}
+    onClick={e=>{if(!bottleLive&&e.target===dialog.current)exit()}}
     onKeyDown={e=>{
       if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(!e.repeat)exit()}
+      else if(bottleLive)bottleTurn.onKeyDown(e)
     }}
     onCancel={e=>{e.preventDefault();exit()}}>
+    {bottleLive&&<>
+      <div className="turn-area bottle-turn-area" {...bottleTurn.surface}
+        role="img" aria-label="Water bottle. Drag or use arrow keys to turn. Home resets the view."/>
+      <div className="bottle-turn-buttons" role="group" aria-label="Rotation" data-yaw={angle.yaw} data-pitch={angle.pitch}>
+        <button type="button" disabled={!ready||angle.yaw<=-65} onClick={()=>turn(angle.yaw-TURN_STEP,angle.pitch)}>← Rotate left</button>
+        <button type="button" disabled={!ready||angle.yaw>=65} onClick={()=>turn(angle.yaw+TURN_STEP,angle.pitch)}>Rotate right →</button>
+      </div>
+    </>}
     {bottleLive&&<div className="bottle-return"><button type="button" className="utility-close" onClick={exit}>← Back to desk</button></div>}
     <div className="utility-head">
-      <strong>{utility==='clock'?'DESK CLOCK · BENGALURU':utility==='water_bottle'?'WATER BOTTLE · HYDRATION':'RGB PAD · LIGHTING MOOD'}</strong>
+      <strong>{title}</strong>
       {!bottleLive&&<button className="utility-close" onClick={exit} aria-label="Back to desk">← Back to desk</button>}
     </div>
-    {utility==='water_bottle'?<div className="utility-body" data-testid="hydration-panel">
+    {accessory?<div className="utility-body">
+      <p>Adjust this accessory without changing the room lights.</p>
+      <div className="rgb-grid" role="group" aria-label={title+' colors'}>
+        {(Object.entries(accessoryColors) as [AccessoryColor,string][]).map(([name,color])=>
+          <button key={name} type="button" className="rgb-mood"
+            aria-pressed={accessories[accessory]===name}
+            onClick={()=>setAccessoryColor(accessory,name)}>
+            <span><i className="accessory-swatch" style={{background:color}} aria-hidden="true"/> {name.toUpperCase()}</span>
+          </button>)}
+      </div>
+      <button type="button" className="rgb-reset" onClick={()=>setAccessoryColor(accessory,null)}>Match room mood</button>
+    </div>:utility==='water_bottle'?<div className="utility-body" data-testid="hydration-panel">
       <div className="clock-readout" style={{background:'#131d21',color:'#62eaff'}}>
         <div className="clock-digits bottle-message">HYDRATE. THEN ONE MORE DRAFT.</div>
         <div className="clock-meta">REUSABLE DESK BOTTLE · SESSION-LOCAL REMINDER</div>

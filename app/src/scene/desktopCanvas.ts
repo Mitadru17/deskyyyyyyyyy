@@ -3,6 +3,7 @@ import type { Desk } from '../scene'
 import type { DisplayId } from '../state/screen'
 import { DESKTOPS, desktopStore, type DesktopConfig, type DesktopIcon } from '../state/desktops'
 import { paint, randomSequence } from '../textures'
+import { drawLaptopIcon,laptopIconPaths } from '../apps/laptopIcons'
 
 const RESOLUTION: Record<DisplayId, [number, number]> = {
   laptop: [1024, 640],
@@ -63,7 +64,11 @@ function drawWallpaper(ctx: CanvasRenderingContext2D, cfg: DesktopConfig, w: num
   ctx.font = `900 ${Math.round(h * 0.14)}px Impact, Arial Black, sans-serif`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.fillText(cfg.id === 'upper_monitor' ? 'SELECTED WORK' : cfg.id.toUpperCase(), w * 0.56, h * 0.52, w * 0.6)
+  ctx.fillText(cfg.id === 'upper_monitor' ? 'SELECTED WORK' : cfg.id==='laptop'?'MURY':cfg.id.toUpperCase(), w * 0.56, h * 0.52, w * 0.6)
+  if(cfg.id==='laptop'){
+    ctx.font=`bold ${Math.round(h*.026)}px Consolas, monospace`
+    ctx.fillText('ROOM ARCHIVE',w*.56,h*.625)
+  }
   ctx.restore()
 }
 
@@ -117,14 +122,21 @@ export function renderDesktopToCanvas(canvas: HTMLCanvasElement, display: Displa
     ctx.lineWidth = openAppId === icon.id ? 3 : 2
     ctx.strokeRect(x, y, tileW, tileH)
 
-    // Glyph badge
-    ctx.fillStyle = icon.accent
-    ctx.fillRect(x + 8, y + 8, Math.round(tileW * 0.38), Math.round(tileH * 0.34))
-    ctx.fillStyle = '#0c0d14'
-    ctx.font = `bold ${Math.round(tileH * 0.22)}px Consolas, monospace`
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText(icon.glyph, x + 8 + Math.round(tileW * 0.19), y + 8 + Math.round(tileH * 0.17))
+    // The real laptop texture uses the exact mark paths rendered in the app grid.
+    const paths=display==='laptop'?laptopIconPaths(icon.id):undefined
+    ctx.fillStyle=icon.accent
+    if(paths&&typeof Path2D!=='undefined'){
+      const size=Math.round(tileH*.42)
+      ctx.fillRect(x+8,y+8,size+6,size+4)
+      drawLaptopIcon(ctx,paths,x+11,y+10,size)
+    }else{
+      ctx.fillRect(x + 8, y + 8, Math.round(tileW * 0.38), Math.round(tileH * 0.34))
+      ctx.fillStyle='#0c0d14'
+      ctx.font=`bold ${Math.round(tileH * 0.22)}px Consolas, monospace`
+      ctx.textAlign='center'
+      ctx.textBaseline='middle'
+      ctx.fillText(icon.glyph,x + 8 + Math.round(tileW * 0.19),y + 8 + Math.round(tileH * 0.17))
+    }
 
     // Label
     ctx.fillStyle = isEgg ? '#b8bfd0' : '#f4f1e8'

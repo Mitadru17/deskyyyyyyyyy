@@ -4,6 +4,8 @@ import * as T from 'three'
 import type { Desk } from '../scene'
 import type { DayPhase, WeatherCondition, WeatherSnapshot } from '../env/weatherProvider'
 
+const BALCONY_ROAD_Z=-1.145
+
 function skyPalette(phase: DayPhase, cond: WeatherCondition) {
   const overcast = cond === 'overcast' || cond === 'rain' || cond === 'heavy_rain' || cond === 'thunder' || cond === 'fog'
   if (phase === 'dawn') {
@@ -208,44 +210,116 @@ function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof v
     dummy.quaternion.setFromUnitVectors(trunkAxis,branchDir.normalize())
     dummy.updateMatrix();instances[2].push({matrix:dummy.matrix.clone(),color:new T.Color(color)})
   }
-  const ground=balcony ? BALCONY_STREET_LEVEL : -.97
-  // Composed by sightline: right shows nearby terraces and a court, left looks
-  // along an avenue at a more distant cluster. The gap in the left row is deliberate.
-  const houses: [number,number,number,number,number,string,string][] = balcony ? [
-    [-.91,-.609,.24, .106,3,'#dacebe','#b57867'],[-.66,-.592,.23,.128,4,'#d5c6a5','#9a9f82'],
-    [-.39,-.618,.31,.202,5,'#cfb0a4','#b67f74'],[-.06,-.608,.22,.129,3,'#e6dcd1','#969b84'],
-    [ .21,-.615,.25,.263,6,'#ddd0bc','#92867f'],[.46,-.616,.23,.190,5,'#b9babe','#858f8d'],
-    [ .70,-.612,.21,.117,4,'#d0c3a5','#ab8979'],[.95,-.597,.26,.149,4,'#c4c4a7','#9f9982'],
-    [-.59,-.547,.32,-.005,4,'#eee0c9','#976c57'],[-.27,-.540,.21,-.135,3,'#dfbaaa','#ab6f61'],
-    [ .38,-.546,.33,-.026,4,'#d9dbbf','#798a7d'],[.73,-.542,.28,-.094,3,'#d4cec4','#a78d6b'],
-  ] : [
-    [-.02,-.408,.20,.098,4,'#d2bcaa','#8f776d'],[.22,-.438,.25,.228,5,'#dac9c6','#aa817b'],
-    [ .47,-.439,.22,.114,4,'#e0d5bc','#b99a7e'],[.70,-.429,.24,.170,4,'#c4c1b9','#828780'],
-    [ .94,-.437,.21,.111,4,'#c6c6ba','#879387'],[1.17,-.431,.22,.149,4,'#dbd3c2','#9a8a75'],
-    [-.05,-.326,.16,-.165,2,'#d5beaa','#b0805e'],[.13,-.309,.21,-.018,3,'#efe1c7','#a98168'],
-    [ .39,-.343,.24,-.107,3,'#c1ccb8','#8d9d88'],[.68,-.332,.28,.006,4,'#dcc8b6','#b68576'],
-    [ .99,-.324,.26,-.068,3,'#e6d7bc','#849184'],
-  ]
-  if(!balcony){
-    // Pale, distant towers add a skyline behind the right-window terraces without a flat poster.
-    for(const [i,[x,w,roof]] of [[-.06,.112,.19],[.09,.09,.254],[.27,.15,.286],[.49,.104,.236],[.62,.112,.299],[.77,.095,.22],[.96,.123,.262],[1.17,.10,.221]].entries()){
-      const z=-.466-(i%2)*.009, base=-.29
-      const stucco=i%3===0?'#a3acb2':i%3===1?'#b8b7b0':'#a9adad'
-      add(0,stucco,x,(roof+base)*.5,z,w,roof-base,.019)
-      add(0,'#89979e',x,roof-.007,z+.007,w+.007,.010,.011)
-      add(0,'#929c9e',x+w*.26,roof+.012,z,w*.31,.024,.015)
-      for(let f=0;f<6;f++){
-        const y=roof-.042-f*.058
-        add(0,'#9aa7ab',x,y,z+.011,w*.80,.006,.002)
-        for(const side of [-1,1])add((f+i)%9===0?3:0,'#8e9c9f',x+side*w*.22,y+.012,z+.012,w*.27,.014,.002)
+  const ground=balcony ? BALCONY_STREET_LEVEL : -1.05
+  const roadZ=balcony?BALCONY_ROAD_Z:-.98
+  const roadWidth=balcony?.46:.37
+  // A continuous piece of land, not the bottom part of the sky card. Its near
+  // edge sits behind the room envelope; beyond the road, real lots meet it.
+  add(0,'#878173',.27,ground-.065,balcony?-1.47:-1.27,10.5,.119,balcony?2.15:2.37)
+  add(0,'#545a60',.13,ground,roadZ,8.55,.010,roadWidth)
+  for(const side of [-1,1]){
+    const edge=roadZ+side*(roadWidth/2)
+    add(0,'#ae9e88',.13,ground+.014,edge+side*.075,7.9,.026,.15)
+    add(0,'#c3b39f',.13,ground+.028,edge+side*.008,7.9,.027,.025)
+    for(let i=0;i<29;i++){
+      const x=-3.34+i*.251
+      add(0,'#9c8d79',x,ground+.021,edge+side*.076,.003,.011,.138)
+      if(i%6===2)add(0,'#555953',x+.016,ground+.025,edge+side*.064,.041,.007,.062)
+    }
+  }
+  for(let i=0;i<21;i++){
+    const x=-2.85+i*.305
+    add(0,'#b8b09b',x,ground+.0063,roadZ,.112,.002,.006)
+    if(i%3===1)add(0,'#4b514e',x+.033,ground+.0058,roadZ+.096,.066,.002,.029,.17)
+  }
+  // The near property falls behind an actual retaining edge, with small
+  // planted openings. Road and sidewalk read through the existing guard.
+  for(let i=0;i<12;i++){
+    const x=-2.32+i*.428
+    if(i===5||i===8)continue
+    const z=roadZ+.375+(i%3)*.024
+    add(0,i%3===0?'#8e887a':'#aaa394',x,ground+.055,z,.406,.110,.074)
+    add(0,'#c0b6a4',x,ground+.116,z,.420,.016,.089)
+    add(0,'#788675',x,ground+.010,z+.09,.38,.016,.102)
+  }
+  if(balcony){
+    // Below the balcony rail is a real paved forecourt, not a blank strip
+    // of backdrop. Joints follow depth; small planting cuts break the surface.
+    add(0,'#a59782',.12,ground+.006,roadZ+.512,6.6,.013,.282)
+    add(0,'#b4a58e',.11,ground+.014,roadZ+.390,6.6,.017,.077)
+    for(let i=0;i<24;i++){
+      const x=-2.55+i*.242
+      add(0,'#8d806e',x,ground+.014,roadZ+.516,.0036,.004,.274)
+      if(i%6===1)add(0,'#87857a',x+.11,ground+.016,roadZ+.571,.100,.003,.084)
+    }
+    for(const x of [-1.30,.25,1.68]){
+      const zz=roadZ+.521
+      add(0,'#8b887a',x,ground+.037,zz,.260,.045,.149)
+      add(0,'#677260',x,ground+.061,zz,.244,.010,.133)
+      for(let i=0;i<5;i++){
+        const tx=x-.088+i*.048
+        add(1,i%2?'#79855c':'#697a54',tx,ground+.115+(i%3)*.027,zz,.120,.145,1,(i-2)*.22)
       }
     }
   }
+  const farDrive=roadZ-roadWidth*.5-.161
+  for(let i=0;i<12;i++){
+    const x=-2.37+i*.443
+    if(i%4===1)continue
+    add(0,i%2?'#ab9982':'#c0b1a0',x,ground+.068,farDrive,.415,.135,.051,drivewayTwist(i))
+    add(0,'#d0c6b6',x,ground+.14,farDrive,.428,.013,.060,drivewayTwist(i))
+    add(0,'#ae9f87',x-.207,ground+.104,farDrive,.032,.205,.075)
+    if(i%3===0){
+      add(0,'#656760',x-.054,ground+.074,farDrive+.028,.14,.085,.007)
+      for(let j=0;j<4;j++)add(0,'#96968b',x-.102+j*.031,ground+.075,farDrive+.033,.003,.075,.004)
+    }
+  }
+  function drivewayTwist(i:number){return i%3===1?.027:0}
+  // Only two quiet parked hatchbacks, tucked beside the curb; the moving
+  // lanes remain independent and keep their existing focus/weather lifecycle.
+  for(const [i,x] of (balcony?[-.80,1.49]:[.63,1.63]).entries()){
+    const z=roadZ-roadWidth*.34
+    add(0,i?'#748387':'#9f806a',x,ground+.034,z,.145,.042,.063)
+    add(0,i?'#a1a5a0':'#b39b82',x-.017,ground+.061,z,.073,.028,.058)
+    add(0,'#515c60',x-.006,ground+.062,z+.031,.058,.020,.003)
+    for(const dx of [-.041,.045])for(const dz of [-.029,.029])
+      add(0,'#454746',x+dx,ground+.021,z+dz,.027,.024,.013)
+  }
+  // Buildings stand on their plots. The front row is a mixture of low
+  // terraces and apartment widths; distant roofs occupy entirely deeper lots.
+  const houses: [number,number,number,number,number,string,string][] = balcony ? [
+    [-2.05,-1.64,.51,-.55,3,'#c5b4a1','#968477'],[-1.45,-1.60,.47,-.71,3,'#d8c6a9','#998c73'],
+    [-.92,-1.70,.51,-.30,4,'#d5c4b7','#937d76'],[-.34,-1.55,.44,-.76,3,'#bdc4ae','#818a76'],
+    [ .19,-1.72,.52,-.50,4,'#ccbbab','#a1746b'],[ .90,-1.60,.55,-.69,3,'#e1d2bc','#a2927b'],
+    [ 1.48,-1.69,.53,-.39,4,'#d4cab8','#859184'],[2.14,-1.60,.58,-.59,4,'#c9b6a8','#9b837a'],
+  ] : [
+    [-1.09,-1.38,.54,-.30,3,'#c3b9a8','#8a8978'],[-.44,-1.46,.49,.008,4,'#d4c6bd','#a48072'],
+    [ .14,-1.33,.46,-.37,2,'#e0ceaf','#ae9275'],[.68,-1.43,.51,-.16,3,'#d0baa9','#997e74'],
+    [1.34,-1.37,.50,-.27,3,'#c1c9b2','#879686'],[1.93,-1.43,.53,-.07,4,'#d9ceb7','#9b9182'],
+    [2.59,-1.41,.54,-.31,3,'#d3c2b2','#a98673'],
+  ]
+  const backRoofs=balcony?[-.29,-.06,-.22,.065,-.12,.04,-.12]:[.15,.23,.06,.28,.085,.22,.12]
+  backRoofs.forEach((roof,i)=>{
+    const x=(balcony?-2.11:-1.18)+i*(balcony?.724:.576)
+    const z=(balcony?-2.21:-1.97)-(i%3)*.065
+    const w=.49+(i%5)*.033, d=.26+(i%2)*.075
+    const color=['#b2b0a5','#bdb6a7','#a9aeb0'][i%3]
+    const base=ground+.004
+    add(0,color,x,(roof+base)*.5,z,w,roof-base,d)
+    add(0,'#959a94',x,roof-.012,z,w+.015,.021,d+.013)
+    add(0,'#a3ada5',x+w*.24,roof+.031,z,w*.26,.061,d*.44)
+    add(0,'#c3c1b5',x-w*.09,roof+.013,z+d*.49,w,.023,.014)
+    for(let f=0;f<4;f++){
+      const y=roof-.108-f*.179
+      add(0,'#a1a39b',x,y-.031,z+d*.51,w*.83,.016,.021)
+      for(const side of [-1,1])add((i+f)%6===0?3:0,'#8d9b98',x+side*w*.22,y,z+d*.513,w*.21,.080,.004)
+    }
+  })
   for(const [i,[x,z,w,roof,floors,plaster,accent]] of houses.entries()){
-    const close=i>=6, d=close?.049:.034, front=z+d/2
+    const close=i%3!==0, d=close?.25:.30, front=z+d/2
     const wall='#968674', slab=close?'#e4d9c5':'#c9c0b4'
-    // Different lots step down to the avenue instead of exposed, blank towers.
-    const base=balcony?(close?-.77:-.61)+(i%3)*.020:-.65+(i%3)*.015
+    // Ground floor gates are part of the original building volume, not an exposed plinth.
+    const base=ground+(balcony?.29:.21)+(i%3)*.013
     const step=(roof-base-.028)/floors
     add(0,plaster,x,(roof+base)/2,z,w,roof-base,d)
     add(0,accent,x+w*.35,(roof+base)/2,front+.001,w*.23,roof-base,.003)
@@ -257,13 +331,13 @@ function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof v
     }
     for(const sign of [-1,1]) add(0,plaster,x+sign*w/2,roof+.010,z,.005,.024,d)
     const hx=x+w*(i%2?.21:-.26)
-    add(0,accent,hx,roof+.029,z-.009,w*.20,.057,.022)
-    add(0,slab,hx,roof+.060,z-.009,w*.22,.007,.025)
+    add(0,accent,hx,roof+.029,z-.041,w*.20,.057,.087)
+    add(0,slab,hx,roof+.060,z-.041,w*.22,.007,.095)
     for(let t=0;t<(close?2:1);t++){
       const tx=x-w*.17+t*.024, ty=roof+.034+(i%3===1?.016:0)
-      add(2,i%4===0?'#a68b45':'#44474a',tx,ty,z-.012,.021,.029,.020)
-      for(let ring=0;ring<3;ring++) add(2,i%4===0?'#b49b54':'#535658',tx,ty-.008+ring*.008,z-.012,.022,.0022,.021)
-      add(2,i%4===0?'#d4b661':'#626569',tx,ty+.014,z-.012,.024,.004,.022)
+      add(2,i%4===0?'#a68b45':'#44474a',tx,ty,z-.012,.035,.052,.035)
+      for(let ring=0;ring<3;ring++) add(2,i%4===0?'#b49b54':'#535658',tx,ty-.014+ring*.013,z-.012,.037,.003,.037)
+      add(2,i%4===0?'#d4b661':'#626569',tx,ty+.025,z-.012,.040,.005,.038)
     }
     // Sloped dark collector + pale horizontal header tank, seen against the sky.
     if(i===(balcony?4:7)||i===(balcony?9:3)){
@@ -275,8 +349,8 @@ function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof v
       bough('#d1cec1',[sx-.005,roof+.039,z0-.010],[sx+.045,roof+.039,z0-.010],.013)
     }
     for(let floor=0; floor<floors; floor++){
-      const y=roof-step*(floor+.62), bay=x-w*.12, bw=w*(i%3===0?.62:.49)
-      const glazing=rand()<.35?'#777e82':'#4b5255'
+      const y=roof-step*(floor+.61), bay=x+w*(i%2===0?-.11:.12), bw=w*(i%3===0?.58:.46)
+      const glazing=rand()<.35?'#7d817e':'#565c58'
       add(0,'#73665c',bay,y,front+.003,bw,step*.58,.006)
       for(const s of [-1,1]){
         add(0,'#c3b5a3',bay+s*bw*.235,y,front+.007,bw*.40,step*.46,.003)
@@ -304,9 +378,9 @@ function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof v
     }
     add(0,'#8b8172',x,base+.010,front+.005,w+.006,.019,.017)
     // Terraced ground floors, recessed garage/gate and narrow masonry columns.
-    const podium=close?ground:base-.21
+    const podium=ground
     add(0,close?'#baae9e':'#a39b8d',x,(base+podium)/2,z-.005,w+.006,base-podium,d-.002)
-    const bayH=balcony?(close?.139:.088):.064
+    const bayH=balcony?(close?.168:.135):.116
     const bayY=base-bayH*.62
     add(0,'#686462',x-w*.095,bayY,front-.002,w*.61,bayH,.009)
     add(0,'#c3b9a9',x-w*.095,bayY+bayH*.55,front+.007,w*.69,.009,.025)
@@ -315,23 +389,23 @@ function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof v
   }
 
   const trees: [number,number,number,number,string[]][] = balcony ? [
-    [-.90,-.497,-.22,.18,['#536741','#728048','#899452']],[-.58,-.505,-.20,.20,['#3c5945','#57795a','#748b61']],
-    [-.27,-.495,-.295,.15,['#53664a','#6f8254','#828753']],[.19,-.506,-.31,.15,['#385e4a','#5c7960','#849961']],
-    [.54,-.498,-.25,.19,['#4a6137','#71814a','#9b995a']],[.91,-.507,-.21,.22,['#476348','#638166','#7d946d']],
-    [-.10,-.571,-.04,.12,['#77877a','#829484','#97a48d']],[.77,-.572,.02,.10,['#728176','#85947e','#96a28b']],
+    [-2.0,-.84,-.81,.36,['#536741','#728048','#899452']],[-1.32,-1.49,-.27,.44,['#3c5945','#57795a','#748b61']],
+    [-.49,-1.47,-.54,.34,['#53664a','#6f8254','#828753']],[.40,-1.44,-.45,.35,['#385e4a','#5c7960','#849961']],
+    [1.16,-1.51,-.36,.42,['#4a6137','#71814a','#9b995a']],[2.11,-.86,-.72,.42,['#476348','#638166','#7d946d']],
+    [-.31,-1.99,-.24,.31,['#77877a','#829484','#97a48d']],[2.53,-1.99,-.39,.38,['#728176','#85947e','#96a28b']],
   ] : [
-    [-.01,-.227,-.18,.17,['#3d5944','#5d7654','#7e8b59']],[.27,-.218,-.31,.13,['#456248','#678451','#8c9257']],
-    [.52,-.214,-.16,.16,['#355841','#537353','#759260']],[.83,-.247,-.29,.15,['#445c38','#667a47','#869154']],
-    [1.07,-.231,-.14,.17,['#476347','#6b8661','#8d9d6b']],[.35,-.370,-.028,.12,['#78887b','#889789','#a3ab93']],
+    [-.77,-.74,-.48,.32,['#3d5944','#5d7654','#7e8b59']],[.03,-1.28,-.31,.29,['#456248','#678451','#8c9257']],
+    [.62,-.69,-.31,.31,['#355841','#537353','#759260']],[1.40,-1.29,-.37,.30,['#445c38','#667a47','#869154']],
+    [2.28,-.72,-.23,.36,['#476347','#6b8661','#8d9d6b']],[.31,-1.74,.018,.32,['#78887b','#889789','#a3ab93']],
   ]
   for(const [x,z,y,r,col] of trees){
     const fork=[x+r*.06,y-r*.67,z-.004]
-    bough('#685747',[x-r*.035,ground,z],fork,.019)
+    bough('#685747',[x-r*.035,ground,z],fork,.032)
     bough('#776651',[x+r*.04,ground,z+.002],[fork[0]-.004,fork[1]+.014,z-.002],.009)
     for(let n=0;n<8;n++){
       const a=n*2.4, dx=Math.cos(a)*r*(.55+rand()*.31)
       const yy=y+(rand()-.47)*r*.38-.15*r*Math.abs(dx/r)
-      const zz=z+Math.sin(a)*r*.098
+      const zz=z+Math.sin(a)*r*.19
       const elbow=[x+dx*.52,yy-r*.18,zz-.004]
       bough('#71614f',fork,elbow,.010-rand()*.003)
       bough('#897663',elbow,[x+dx,yy,zz],.0045)
@@ -341,15 +415,6 @@ function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof v
           r*(.81+rand()*.35),r*(upper?.41:.51),1,(rand()-.5)*.93,(rand()-.5)*.42)
       }
     }
-  }
-  // Asphalt and a narrow kerb hint at the side lane, without drawing fake
-  // traffic at eye level. Balcony street is revealed only on downward sightlines.
-  const roadZ=balcony?-.514:-.323
-  if(balcony)add(0,'#5e6460',.02,ground-.013,roadZ+.14,3.55,.014,.63)
-  add(0,'#68656b',.09,ground,roadZ,2.18,.009,.185)
-  for(const sz of [-1,1]){
-    add(0,'#b8a99a',.09,ground+.011,roadZ+sz*.096,2.18,.018,.014)
-    for(let j=0;j<7;j++) add(0,'#a09b93',-1.02+j*.33,ground+.039,roadZ+sz*.105,.25,.040,.007)
   }
   for (const [i,list] of instances.entries()){
     const mesh=new T.InstancedMesh(geos[i],materials[i],list.length)
@@ -386,9 +451,9 @@ function createStreetTraffic(parent:T.Group){
   const bodyMat=new T.MeshBasicMaterial({toneMapped:false})
   const trimMat=new T.MeshBasicMaterial({toneMapped:false})
   const paints=['#89909a','#9b654b','#b9afa0','#6d8078','#d5c8ad']
-  const laneSpeed=Array.from({length:2},()=>.166+Math.random()*.065)
+  const laneSpeed=Array.from({length:2},()=>.31+Math.random()*.085)
   const cars=Array.from({length:3},(_,i)=>({
-    lane:i%2===0?-.490:-.523,heading:i%2===0?1:-1,
+    lane:BALCONY_ROAD_Z+(i%2===0?.066:-.066),heading:i%2===0?1:-1,
     start:(i*.30+Math.random()*.085+.11)%1,speed:laneSpeed[i%2],
     shape:.92+Math.random()*.14,color:paints[(i+Math.floor(Math.random()*paints.length))%paints.length],
   }))
@@ -400,9 +465,10 @@ function createStreetTraffic(parent:T.Group){
     root.add(mesh)
   }
   let travel=0, last=0
-  const span=2.31
+  const span=4.38
   const set=(mesh:T.InstancedMesh,i:number,c:string,x:number,y:number,z:number,w:number,h:number,d:number)=>{
-    temp.position.set(x,y,z);temp.scale.set(w,h,d);temp.updateMatrix()
+    temp.position.set(x,y+(y-BALCONY_STREET_LEVEL)*.38,BALCONY_ROAD_Z+(z-BALCONY_ROAD_Z)*1.02)
+    temp.scale.set(w*1.40,h*1.38,d*1.48);temp.updateMatrix()
     mesh.setMatrixAt(i,temp.matrix);mesh.setColorAt(i,tint.set(c))
   }
   return {
@@ -415,7 +481,7 @@ function createStreetTraffic(parent:T.Group){
       bodyMat.color.set(night?'#727b91':phase==='dusk'?'#9f8a7e':'#c6c4ba')
       trimMat.color.set(night?'#b2b4bc':'#f5efe7')
       cars.forEach(({lane,heading,start,speed,shape,color},i)=>{
-        const x=-1.14+span*T.MathUtils.euclideanModulo(start+heading*travel*speed/span,1), z=lane
+        const x=-2.17+span*T.MathUtils.euclideanModulo(start+heading*travel*speed/span,1), z=lane
         const y=BALCONY_STREET_LEVEL
         set(chassis,3*i,color,x,y+.014,z,.072*shape,.017,.025)
         set(chassis,3*i+1,color,x-heading*.005,y+.025,z,.031*shape,.011,.022)
@@ -423,11 +489,11 @@ function createStreetTraffic(parent:T.Group){
         set(details,8*i,'#313e47',x-heading*.004,y+.026,z+.0113,.028*shape,.006,.001)
         set(details,8*i+1,'#252d36',x-heading*.004,y+.026,z-.0113,.028*shape,.006,.001)
         for(let j=0;j<4;j++){
-          const wx=x+(j%2?.023:-.023)*shape,wz=z+(j<2?.0118:-.0118)
+          const wx=x+(j%2?.029:-.029)*shape,wz=z+(j<2?.0118:-.0118)
           set(details,8*i+j+2,'#26242a',wx,y+.008,wz,.010,.009,.004)
         }
-        set(details,8*i+6,night?'#fff1c7':'#acb8c3',x+heading*.036*shape,y+.013,z+.010,.0024,.0032,.006)
-        set(details,8*i+7,night?'#d45838':'#a04636',x-heading*.036*shape,y+.013,z+.010,.0024,.0032,.006)
+        set(details,8*i+6,night?'#fff1c7':'#acb8c3',x+heading*.050*shape,y+.013,z+.010,.0024,.0032,.006)
+        set(details,8*i+7,night?'#d45838':'#a04636',x-heading*.050*shape,y+.013,z+.010,.0024,.0032,.006)
       })
       chassis.instanceMatrix.needsUpdate=true;details.instanceMatrix.needsUpdate=true
       if(chassis.instanceColor)chassis.instanceColor.needsUpdate=true
@@ -459,13 +525,17 @@ function createRainField(width: number, height: number, count: number, zLocal: n
 }
 
 export function createOutdoors(desk: Desk) {
-  const { winSky, balcSky, sillPot, plantU, plantL, bigPlant, win, balc } = desk.roomNodes
+  const { winSky, balcSky, plantU, plantL, bigPlant, win, balc } = desk.roomNodes
   const winMat = winSky.material as T.MeshBasicMaterial
   const balcMat = balcSky.material as T.MeshBasicMaterial
 
-  // Preserve the opening but put the backing sky behind the new roof line.
-  winSky.position.set(.40,0,-.50)
-  winSky.scale.set(1.80,1.40,1)
+  // The weather canvas remains sky only. Drawing it first without a depth
+  // write avoids it hiding terrain at either portal or from the room overview.
+  winSky.position.set(.62,.20,-2.55);winSky.scale.set(6.8,4.6,1)
+  balcSky.position.set(.03,.22,-2.48-BALCONY_STREET_SETBACK);balcSky.scale.set(13.6,8.8,1)
+  winMat.depthWrite=balcMat.depthWrite=false
+  winSky.renderOrder=balcSky.renderOrder=-100
+  winSky.userData.decoration=balcSky.userData.decoration=true
   const maps=vistaSurfaces()
   const winVista = createVista(win, false, maps)
   const balcVista = createVista(balc, true, maps)
@@ -481,7 +551,8 @@ export function createOutdoors(desk: Desk) {
 
   let lastKey = ''
   let prevNow = 0
-  let birdClock = 0
+  let birdClock = 0, roostClock=0
+  const headRest=bird.crown.position.y
   let wasWindowFocused = false
 
   function update(
@@ -542,12 +613,10 @@ export function createOutdoors(desk: Desk) {
     if (animateWeather) {
       const t = now * 0.0014
       const amp = opts.rightOpen ? 0.022 : 0.008
-      sillPot.rotation.z = Math.sin(t * 1.3) * amp
       bigPlant.rotation.z = Math.sin(t * 0.9 + 1.1) * (amp * 0.7)
       plantU.rotation.z = Math.sin(t * 0.8 + 2.4) * (amp * 0.45)
       plantL.rotation.z = Math.cos(t * 0.85 + 0.7) * (amp * 0.5)
     } else {
-      sillPot.rotation.z = 0
       bigPlant.rotation.z = 0
       plantU.rotation.z = 0
       plantL.rotation.z = 0
@@ -556,6 +625,8 @@ export function createOutdoors(desk: Desk) {
     // It is already perched on first reveal, and roosts instead of flying after dark.
     const birdWeather = !rainy && !opts.hidden && opts.rightOpen
     const roosting = opts.reduced || snap.dayPhase === 'night'
+    const quietLook=birdWeather&&animateWeather&&snap.dayPhase==='night'&&!!opts.windowFocused
+    if(quietLook) roostClock+=dt
     if (opts.windowFocused&&!wasWindowFocused) birdClock=0
     wasWindowFocused=!!opts.windowFocused
     if (birdWeather && animateWeather && !roosting) birdClock += dt
@@ -568,8 +639,14 @@ export function createOutdoors(desk: Desk) {
       winBird.position.set(-.135-(1-enter)*.145+leave*.37,-.389+flight*.090,-.024-flight*.035)
       winBird.scale.setScalar(opts.windowFocused?1.39:1.16)
       winBird.rotation.y = -.38 + (roosting ? 0 : Math.sin(cycle*1.2)*.10)
-      bird.crown.rotation.z = roosting ? 0 : Math.sin(cycle*2.1)*.09
-      bird.wings.forEach((wing,i)=>{wing.rotation.x=(i===0?-1:1)*flight*(.23+.45*Math.sin(cycle*27))})
+      // A roosting city pigeon looks and breathes without the daylight
+      // take-off cycle. No travel, flapping, new geometry or idle timer.
+      bird.crown.position.y=headRest+(quietLook?Math.sin(roostClock*2.65)*.0011:0)
+      bird.crown.rotation.y=quietLook?.17*Math.sin(roostClock*.87)+.055*Math.sin(roostClock*1.43):0
+      bird.crown.rotation.z=quietLook?.069*Math.sin(roostClock*1.88):roosting?0:Math.sin(cycle*2.1)*.09
+      bird.wings.forEach((wing,i)=>{
+        wing.rotation.x=(i===0?-1:1)*(flight*(.23+.45*Math.sin(cycle*27))+(quietLook?.023*Math.sin(roostClock*2.65):0))
+      })
     }
 
     const pal = skyPalette(snap.dayPhase, snap.condition)

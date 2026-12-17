@@ -74,3 +74,13 @@ export function addDrape(panel:T.Group,width:number,height:number,folds:number){
     for(let i=0;i<hooks.length;i++)hooks[i].scale.x=1/(panel.scale.x||1)
   }
 }
+
+
+export function positionRightWindowCurtains(left:T.Group,right:T.Group,progress:number){
+  // Gather the left drape into its jamb, instead of pushing the old wider
+  // fabric stack past the frame and through the adjacent floating shelf.
+  left.position.x=T.MathUtils.lerp(-.12,-.26,progress)
+  left.scale.x=T.MathUtils.lerp(1.01,.32,progress)
+  right.position.x=T.MathUtils.lerp(.12,.29,progress)
+  right.scale.x=T.MathUtils.lerp(1.01,.42,progress)
+}

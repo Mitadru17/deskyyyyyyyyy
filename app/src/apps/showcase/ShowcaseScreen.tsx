@@ -111,7 +111,7 @@ export function ShowcaseScreen({mode,rect,initialTab,discoveries,exit,jumpDispla
                 <div>
                   <small>BENGALURU, INDIA · ASIA/KOLKATA</small>
                   <h3>MITADRU ROY</h3>
-                  <p>MURY / DESK ARCHIVE VOL. 01 is a living spatial portrait of creative practice across web engineering, print-rooted design and motion editing.</p>
+                  <p>MURY / ROOM ARCHIVE VOL. 01 is a living spatial portrait of creative practice across web engineering, print-rooted design and motion editing.</p>
                 </div>
                 <div className="show-placeholder">DRAFT BIO — Verified biography and press kit awaiting owner approval.</div>
               </div>

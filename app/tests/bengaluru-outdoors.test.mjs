@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import * as T from 'three'
-import {createOutdoors} from '../src/scene/outdoors.ts'
+import { createServer } from 'vite'
 
-test('each Bengaluru vista stays lightweight, scenic-only and responds to time and weather',()=>{
+test('each Bengaluru vista stays lightweight, scenic-only and responds to time and weather',async(t)=>{
   const [win,balc,sillPot,plantU,plantL,bigPlant]=Array.from({length:6},()=>new T.Group())
   const winSky=new T.Mesh(new T.PlaneGeometry(.94,1),new T.MeshBasicMaterial())
   const balcSky=new T.Mesh(new T.PlaneGeometry(2.32,2.03),new T.MeshBasicMaterial())
   win.add(winSky);balc.add(balcSky)
+  const server=await createServer({configFile:false,cacheDir:'.vite-city-plate-test',server:{middlewareMode:true,watch:null}})
+  t.after(()=>server.close())
+  const {createOutdoors}=await server.ssrLoadModule('/src/scene/outdoors.ts')
   const effect=createOutdoors({roomNodes:{win,balc,winSky,balcSky,sillPot,plantU,plantL,bigPlant}})
   const left=balc.getObjectByName('balcony_depth_layers'),right=win.getObjectByName('window_residential_depth_layers')
   const opts={reduced:true,rightOpen:true,balconyOpen:true,hidden:false}

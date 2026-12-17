@@ -1,3 +1,6 @@
+import {attachCeilingAccent} from './scene/ceilingAccent'
+import type {CeilingAccent} from './state/ceilingAccent'
+import type {AccessoryColors} from './state/accessoryColors'
 import { updatePlants } from './scene/plants'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useCallback,useEffect, useLayoutEffect, useRef, useState, type Dispatch } from 'react'
@@ -25,6 +28,7 @@ import { mountRoomDrag } from './scene/roomDrag'
 import {createRoomInteractions,roomDefaults,type RoomAction,type RoomSettings} from './scene/roomInteractions'
 import {updateMinibar} from './scene/minibar'
 import {createRoomFocusPicker,editorialPrints,isRoomPoster,roomFocusLabels,type RoomFocus} from './scene/roomFocus'
+import {createCouchReveal} from './scene/couchReveal'
 import './ui/room-focus.css'
 import { weatherStore, type WeatherSnapshot } from './env/weatherProvider'
 import { audioEngine } from './audio/audioEngine'
@@ -45,6 +49,8 @@ type Props = {
   brightness:number
   roomLightOn:boolean
   lampOn:boolean
+  accessories:AccessoryColors
+  ceilingAccent:CeilingAccent
   rightCurtainOpen:boolean
   balconyOpen:boolean
   speakerPlaying:boolean
@@ -67,16 +73,18 @@ function apertureInView(node:Object3D,camera:Camera){
   return motionPoint.z> -1&&motionPoint.z<1&&Math.abs(motionPoint.x)<1.28&&Math.abs(motionPoint.y)<1.24
 }
 
-function Model({screen,roomView,roomFocus=null,focusRoom,balconyView,enterBalcony,windowView,enterWindow,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen,balconyOpen,speakerPlaying,speakerVolume,weather,onVolumeSave,send,reduced,project,choose,sit,hover,fail,clothControl,setClothPicked,roomControl,setRoomSettings}:Props & {clothControl:{current:(()=>void)|null},setClothPicked:(value:boolean)=>void,roomControl:{current:((id:RoomAction)=>void)|null},setRoomSettings:(state:RoomSettings)=>void}) {
+function Model({screen,roomView,roomFocus=null,focusRoom,balconyView,enterBalcony,windowView,enterWindow,state,mood,brightness,roomLightOn,lampOn,accessories,ceilingAccent,rightCurtainOpen,balconyOpen,speakerPlaying,speakerVolume,weather,onVolumeSave,send,reduced,project,choose,sit,hover,fail,clothControl,setClothPicked,roomControl,setRoomSettings,couchControl,setCouchRevealed}:Props & {clothControl:{current:(()=>void)|null},setClothPicked:(value:boolean)=>void,roomControl:{current:((id:RoomAction)=>void)|null},setRoomSettings:(state:RoomSettings)=>void,couchControl:{current:(()=>void)|null},setCouchRevealed:(revealed:boolean)=>void}) {
   const [desk]=useState(()=>{
     const room=createScene()
     room.light.key.shadow.autoUpdate=false
     return room
   })
   const [shadowRefresh]=useState(createShadowRefresh)
+  const [ceilingLed]=useState(()=>attachCeilingAccent(desk.root))
   const [lights]=useState(()=>lighting(desk))
   const [roomActions]=useState(()=>createRoomInteractions(desk.root))
   const [pickRoomFocus]=useState(()=>createRoomFocusPicker(desk.root))
+  const [couch]=useState(()=>createCouchReveal(desk.root))
   const [outdoors]=useState(()=>createOutdoors(desk))
   const glbRef=useRef<LoadedModelsHandle|null>(null)
   const watchRef=useRef<ReturnType<typeof mountWristwatch>|null>(null)
@@ -153,11 +161,11 @@ function Model({screen,roomView,roomFocus=null,focusRoom,balconyView,enterBalcon
       state.phase==='rising'?'waking':state.phase==='loading'||state.phase==='blackout'||state.phase==='blink'?'prewake':null,
     finishSeat,roomView,state.phase==='explore'&&!screen.active?headPointer:undefined,balconyView,windowView,roomFocus,
   )
-  const latest=useRef({state,choose,enterBalcony,enterWindow,mood,brightness,roomLightOn,lampOn,rightCurtainOpen,balconyOpen,speakerPlaying,speakerVolume,weather})
+  const latest=useRef({state,choose,enterBalcony,enterWindow,mood,brightness,roomLightOn,lampOn,accessories,ceilingAccent,rightCurtainOpen,balconyOpen,speakerPlaying,speakerVolume,weather})
   useLayoutEffect(()=>{
-    latest.current={state,choose,enterBalcony,enterWindow,mood,brightness,roomLightOn,lampOn,rightCurtainOpen,balconyOpen,speakerPlaying,speakerVolume,weather}
+    latest.current={state,choose,enterBalcony,enterWindow,mood,brightness,roomLightOn,lampOn,accessories,ceilingAccent,rightCurtainOpen,balconyOpen,speakerPlaying,speakerVolume,weather}
     invalidate()
-  },[state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen,balconyOpen,speakerPlaying,speakerVolume,weather,reduced,choose,enterBalcony,enterWindow,invalidate])
+  },[state,mood,brightness,roomLightOn,lampOn,accessories,ceilingAccent,rightCurtainOpen,balconyOpen,speakerPlaying,speakerVolume,weather,reduced,choose,enterBalcony,enterWindow,invalidate])
   useLayoutEffect(()=>{
     shadowRefresh.request()
   },[shadowRefresh,state.phase,roomLightOn,rightCurtainOpen,balconyOpen,roomView,screen.mode,screen.story,screen.utility])
@@ -165,27 +173,29 @@ function Model({screen,roomView,roomFocus=null,focusRoom,balconyView,enterBalcon
     if(reduced||screen.mode!=='idle'||state.phase!=='explore')return
     const timer=window.setInterval(()=>{
       if(idleMotion.current&&!document.hidden)invalidate()
-    },balconyView?42:isRain(weather)?85:weather.dayPhase==='night'?175:110)
+    },balconyView?42:windowView?55:isRain(weather)?85:weather.dayPhase==='night'?175:110)
     return ()=>window.clearInterval(timer)
-  },[reduced,screen.mode,state.phase,balconyView,weather.condition,weather.dayPhase,invalidate])
+  },[reduced,screen.mode,state.phase,balconyView,windowView,weather.condition,weather.dayPhase,invalidate])
   useFrame(()=>{
     const now=performance.now()
-    const {mood:m,brightness:b,roomLightOn:rl,lampOn:lo,rightCurtainOpen:rc,balconyOpen:bo,speakerPlaying:sp,speakerVolume:sv,weather:w}=latest.current
+    const {mood:m,brightness:b,roomLightOn:rl,lampOn:lo,accessories:acColors,ceilingAccent:ledSetting,rightCurtainOpen:rc,balconyOpen:bo,speakerPlaying:sp,speakerVolume:sv,weather:w}=latest.current
     const hidden=document.hidden
     const idle=!reduced&&state.phase==='explore'&&screen.mode==='idle'&&!hidden
     const plantMotion=updatePlants(desk.roomNodes.plants,camera,now,idle,rc)
     const viewMotion=idle&&(
-      (rc&&(isRain(w)||w.dayPhase!=='night')&&apertureInView(desk.roomNodes.win,camera))||
+      (rc&&(windowView||isRain(w)||w.dayPhase!=='night')&&apertureInView(desk.roomNodes.win,camera))||
       (bo&&(balconyView||isRain(w))&&apertureInView(desk.roomNodes.balc,camera))
     )
-    idleMotion.current=plantMotion||viewMotion
+    const accentMotion=ceilingLed.update(ledSetting,now,reduced,state.phase==='explore',idle&&roomView&&!roomFocus)
+    idleMotion.current=plantMotion||viewMotion||accentMotion
     const ext=outdoors.update(now,w,{reduced:reduced||(!rc&&!bo),rightOpen:rc,balconyOpen:bo,windowFocused:windowView,balconyFocus:balconyView,hidden})
     const can=desk.objects.get('monster_can')?.getObjectByName('glb_visual_monster_can')
     const fridgeMoving=updateMinibar(desk.root,can,now,reduced)
     const roomMotion=roomActions.update(now,reduced,camera,idle)
     idleMotion.current ||= roomMotion.airMoving
-    if(fridgeMoving||roomMotion.moving)invalidate()
-    const moving=lights.update(state,reduced,now,glbRef.current?.emissives,scene,m,b,rl,lo,rc,bo,sp,sv,ext.spillColor,ext.spillMult,glbRef.current?.getSpeakerVolKnob(),w)
+    const remoteMoving=couch.update(now,reduced)
+    if(fridgeMoving||roomMotion.moving||remoteMoving)invalidate()
+    const moving=lights.update(state,reduced,now,glbRef.current?.emissives,scene,m,b,rl,lo,rc,bo,sp,sv,ext.spillColor,ext.spillMult,glbRef.current?.getSpeakerVolKnob(),w,acColors)
     // Colors, power fades, and camera motion do not change the key's depth map.
     const key=desk.light.key
     key.shadow.needsUpdate=shadowRefresh.take(key.intensity>0,lights.shadowGeometryChanged()||cleaningPhase)
@@ -220,6 +230,22 @@ function Model({screen,roomView,roomFocus=null,focusRoom,balconyView,enterBalcon
       accent:()=>{setRoomSettings(roomActions.toggle('pillow'));invalidate()},
     })
   },[roomView,balconyView,windowView,roomFocus,screen.mode,desk,camera,gl,invalidate,reduced,roomActions,setRoomSettings])
+  const couchActive=roomView&&!balconyView&&!windowView&&roomFocus==='couch'&&state.phase==='explore'
+  useLayoutEffect(()=>{
+    if(!couchActive){
+      const changed=state.phase==='explore'?couch.set(false,performance.now(),reduced):couch.reset()
+      setCouchRevealed(false)
+      if(changed)invalidate()
+      return
+    }
+    couch.reset()
+    setCouchRevealed(false)
+    couchControl.current=()=>{
+      const next=!couch.open()
+      if(couch.set(next,performance.now(),reduced)){setCouchRevealed(next);invalidate()}
+    }
+    return ()=>{couchControl.current=null}
+  },[couchActive,state.phase,couch,couchControl,setCouchRevealed,reduced,invalidate])
   const shelfInteractive=screen.shelvesOpen&&screen.mode==='focused'&&!screen.story&&!screen.utility
   useEffect(()=>{
     if(screen.mode!=='idle'&&!shelfInteractive)return
@@ -260,12 +286,14 @@ function Model({screen,roomView,roomFocus=null,focusRoom,balconyView,enterBalcon
     let lastWipe:WipeContact|undefined
     let pressed:number|undefined
     let chairPressed=false
-    type RoomIntent={kind:'focus',id:RoomFocus}|{kind:'action',id:RoomAction}
+    type RoomIntent={kind:'focus',id:RoomFocus}|{kind:'action',id:RoomAction}|{kind:'lamp',id:'floor_lamp'}|{kind:'couchReveal',id:'remote'}
     let roomPressed:{target:RoomIntent,x:number,y:number}|null=null
     function roomPick(e:PointerEvent):RoomIntent|null{
       ray.setFromCamera(ndc(e),camera)
+      if(read(e)==='floor_lamp')return {kind:'lamp',id:'floor_lamp'}
       const focal=pickRoomFocus(ray)
       if(focal&&focal!==roomFocus)return {kind:'focus',id:focal}
+      if(focal==='couch'&&couch.pick(ray))return {kind:'couchReveal',id:'remote'}
       if(focal==='tv'||focal==='console')return {kind:'action',id:focal}
       const action=roomActions.pick(ray)
       if(focal==='minibar'&&action==='fridge')return {kind:'action',id:action}
@@ -444,6 +472,8 @@ function Model({screen,roomView,roomFocus=null,focusRoom,balconyView,enterBalcon
             const target=roomPick(e)
             if(target&&target.kind===roomPressed.target.kind&&target.id===roomPressed.target.id){
               if(target.kind==='focus')focusRoom?.(target.id)
+              else if(target.kind==='lamp')latest.current.choose(target.id)
+              else if(target.kind==='couchReveal')couchControl.current?.()
               else roomToggle(target.id)
             }
           }
@@ -489,8 +519,8 @@ function Model({screen,roomView,roomFocus=null,focusRoom,balconyView,enterBalcon
       window.removeEventListener('blur',cancel)
       window.removeEventListener('keydown',key)
     }
-  },[gl,scene,camera,desk,hover,screen.mode,shelfInteractive,onVolumeSave,send,sit,cleaningPhase,roomView,balconyView,windowView,size.width,size.height,invalidate,reduced,clothControl,setClothPicked,roomActions,roomControl,setRoomSettings,roomFocus,focusRoom,pickRoomFocus])
-  useEffect(()=>()=>{outdoors.dispose();lights.dispose();desk.dispose()},[desk,lights,outdoors])
+  },[gl,scene,camera,desk,hover,screen.mode,shelfInteractive,onVolumeSave,send,sit,cleaningPhase,roomView,balconyView,windowView,size.width,size.height,invalidate,reduced,clothControl,setClothPicked,roomActions,roomControl,setRoomSettings,roomFocus,focusRoom,pickRoomFocus,couch,couchControl])
+  useEffect(()=>()=>{outdoors.dispose();lights.dispose();ceilingLed.dispose();desk.dispose()},[desk,lights,outdoors,ceilingLed])
   const inspection=screen.story??(screen.utility==='water_bottle'?'water_bottle':null)
   return <>
     <primitive object={desk.root} />
@@ -503,6 +533,8 @@ export default function Stage(props:Props){
   const [clothPicked,setClothPicked]=useState(false)
   const roomControl=useRef<((id:RoomAction)=>void)|null>(null)
   const [roomSettings,setRoomSettings]=useState<RoomSettings>(roomDefaults)
+  const couchControl=useRef<(()=>void)|null>(null)
+  const [couchRevealed,setCouchRevealed]=useState(false)
   const [localRoomFocus,setLocalRoomFocus]=useState<RoomFocus|null>(null)
   const roomFocus=props.roomFocus===undefined?localRoomFocus:props.roomFocus
   const focusRoom=props.focusRoom??setLocalRoomFocus
@@ -515,12 +547,13 @@ export default function Stage(props:Props){
     gl={{antialias:true,alpha:true,toneMapping:NoToneMapping,outputColorSpace:SRGBColorSpace}}
     fallback={<span>WebGL unavailable</span>}>
     <color attach="background" args={['#171526']}/>
-    <Model {...props} roomFocus={roomFocus} focusRoom={focusRoom} clothControl={clothControl} setClothPicked={setClothPicked} roomControl={roomControl} setRoomSettings={setRoomSettings}/>
+    <Model {...props} roomFocus={roomFocus} focusRoom={focusRoom} clothControl={clothControl} setClothPicked={setClothPicked} roomControl={roomControl} setRoomSettings={setRoomSettings} couchControl={couchControl} setCouchRevealed={setCouchRevealed}/>
   </Canvas>{props.roomView&&!props.balconyView&&!props.windowView&&props.state.phase==='explore'&&
   <div className={'room-actions'+(roomFocus?' room-actions-focused':'')} role="group"
     aria-label={roomFocus?'Room close-up controls':'Room controls'} data-room-focus={roomFocus??undefined}>
     {roomFocus?<><span className="room-focus-title" aria-live="polite">{roomFocusLabels[roomFocus]}</span>
       <button type="button" onClick={()=>focusRoom(null)}>Back to room</button>
+      {roomFocus==='couch'&&<button type="button" aria-pressed={couchRevealed} onClick={()=>couchControl.current?.()}>{couchRevealed?'Hide remote':'Reveal surprise'}</button>}
       {roomFocus==='tv'&&<button type="button" aria-pressed={roomSettings.tv} onClick={()=>roomControl.current?.('tv')}>{roomSettings.tv?'TV off':'TV on'}</button>}
       {roomFocus==='console'&&<button type="button" aria-pressed={roomSettings.console} onClick={()=>roomControl.current?.('console')}>{roomSettings.console?'Console standby':'Power console'}</button>}
       {roomFocus==='minibar'&&<button type="button" aria-pressed={roomSettings.fridge} onClick={()=>roomControl.current?.('fridge')}>{roomSettings.fridge?'Close fridge':'Open fridge'}</button>}
@@ -531,6 +564,7 @@ export default function Stage(props:Props){
       <button type="button" onClick={()=>focusRoom('console')}>PS5</button>
       <button type="button" onClick={()=>focusRoom(editorialPrints[0][0])}>Posters</button>
       <button type="button" onClick={()=>focusRoom('minibar')}>Minibar</button>
+      <button type="button" onClick={()=>focusRoom('couch')}>Couch</button>
       <button type="button" aria-pressed={roomSettings.pillow} onClick={()=>roomControl.current?.('pillow')}>Move cushion</button>
       <button type="button" aria-pressed={roomSettings.ac} onClick={()=>roomControl.current?.('ac')}>{roomSettings.ac?'AC off':'AC on'}</button>
     </>}

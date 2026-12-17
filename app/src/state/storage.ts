@@ -1,3 +1,5 @@
+import {ceilingDefault,restoreCeilingAccent,type CeilingAccent} from './ceilingAccent'
+import {accessoryDefaults,validAccessoryColor,type AccessoryColors} from './accessoryColors'
 export const key='mury.desk.v1'
 export type LightingMood='late'|'print'|'after'|'low'
 export type Saved={
@@ -15,6 +17,8 @@ export type Saved={
     rgbIntensity:number
     musicVolume:number
     sfxMuted:boolean
+    accessories:AccessoryColors
+    ceilingAccent:CeilingAccent
   }
 }
 
@@ -33,7 +37,7 @@ export function restore(ids:readonly string[]):Saved{
       balconyOpen:false,
       rgbIntensity:1,
       musicVolume:0.65,
-      sfxMuted:true,
+      sfxMuted:true,accessories:{...accessoryDefaults},ceilingAccent:{...ceilingDefault},
     },
   }
   try{
@@ -56,6 +60,11 @@ export function restore(ids:readonly string[]):Saved{
         rgbIntensity:typeof p.rgbIntensity==='number'&&Number.isFinite(p.rgbIntensity)?Math.max(0.25,Math.min(1.5,p.rgbIntensity)):1,
         musicVolume:typeof p.musicVolume==='number'&&Number.isFinite(p.musicVolume)?Math.max(0,Math.min(1,p.musicVolume)):0.65,
         sfxMuted:typeof p.sfxMuted==='boolean'?p.sfxMuted:true,
+        ceilingAccent:restoreCeilingAccent(p.ceilingAccent),
+        accessories:{
+          controller_dock:validAccessoryColor(p.accessories?.controller_dock)?p.accessories.controller_dock:null,
+          headphone_stand:validAccessoryColor(p.accessories?.headphone_stand)?p.accessories.headphone_stand:null,
+        },
       },
     }
   }catch{return defaults}

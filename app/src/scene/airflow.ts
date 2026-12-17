@@ -7,42 +7,42 @@ export function mountAirflow(ac:T.Object3D){
   const previous=mounted.get(ac)
   if(previous)return previous
   const stream=new T.Group()
-  stream.name='room_ac_cool_breeze'
-  stream.visible=false
-  stream.position.set(0,-.093,.116)
-  stream.userData.decoration=true
-  ac.add(stream)
+  stream.name='room_ac_cool_breeze';stream.visible=false
+  stream.position.set(0,-.093,.116);stream.userData.decoration=true;ac.add(stream)
   const strands=Array.from({length:4},(_,i)=>{
-    const shape=new T.BufferGeometry()
-    shape.setAttribute('position',new T.BufferAttribute(new Float32Array(24*3),3))
-    const rgb=new Float32Array(24*3)
-    for(let j=0;j<24;j++){
-      const fade=Math.sin(Math.PI*j/23)**.66
-      rgb.set([.22*fade,.60*fade,.91*fade],j*3)
-    }
-    shape.setAttribute('color',new T.BufferAttribute(rgb,3))
-    const ink=new T.LineBasicMaterial({transparent:true,opacity:0,depthWrite:false,vertexColors:true,blending:T.AdditiveBlending,toneMapped:false})
-    const line=new T.Line(shape,ink)
-    line.frustumCulled=false
-    line.raycast=()=>{} // Breeze is visual only, never a power hit target.
-    stream.add(line)
+    const shape=new T.PlaneGeometry(1,1,28,2)
+    const ink=new T.ShaderMaterial({
+      uniforms:{ease:{value:0},phase:{value:0}},transparent:true,depthWrite:false,side:T.DoubleSide,
+      vertexShader:`varying vec2 vUv; void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader:`uniform float ease;uniform float phase;varying vec2 vUv;void main(){
+        float feather=pow(max(0.,1.-abs(vUv.y*2.-1.)),1.9);
+        float envelope=smoothstep(0.,.10,vUv.x)*(1.-smoothstep(.48,1.,vUv.x));
+        float trail=.73+.27*sin(vUv.x*13.-phase);
+        gl_FragColor=vec4(.56,.79,.93,ease*feather*envelope*trail*.32);
+      }`,
+    })
+    const ribbon=new T.Mesh(shape,ink);ribbon.frustumCulled=false
+    ribbon.raycast=()=>{} // Pure decoration; AC housing remains the actual control.
+    stream.add(ribbon)
     return {shape,ink,i}
   })
   const projected=new T.Vector3()
   const animate:Animate=(now,amount,reduced,camera)=>{
     if(camera)stream.getWorldPosition(projected).project(camera)
     const seen=!camera||(Math.abs(projected.x)<1.27&&Math.abs(projected.y)<1.24&&projected.z<1&&projected.z> -1)
-    stream.visible=amount>.04&&seen
+    stream.visible=amount>.008&&seen
     if(!stream.visible)return false
+    const ease=T.MathUtils.smoothstep(amount,0,1)
     for(const {shape,ink,i} of strands){
-      const phase=reduced?i*.78:((now*.00091+i*.245)%1)*2*Math.PI
+      const phase=reduced?i*.94:now*.00295+i*1.55
       const p=shape.attributes.position
-      for(let j=0;j<24;j++){
-        const t=j/23
-        p.setXYZ(j,-.27+i*.18+.026*t*Math.sin(t*8+phase),-.148*t-.018*t*Math.sin(t*8+phase+.66),.07+.355*t)
+      for(let j=0;j<p.count;j++){
+        const t=(j%29)/28, v=1-Math.floor(j/29)
+        const y=-.103*t-.018*t*Math.sin(t*8-phase+.66)
+        const width=(.003+.009*Math.sin(Math.PI*t))*(.61+.39*ease)
+        p.setXYZ(j,-.245+i*.163+.024*t*Math.sin(t*7-phase)+v*width,y+v*width*.47,.009+t*(.16+.228*ease))
       }
-      p.needsUpdate=true
-      ink.opacity=amount*(.31+.17*Math.sin(phase))
+      p.needsUpdate=true;ink.uniforms.ease.value=ease;ink.uniforms.phase.value=phase
     }
     return !reduced
   }

@@ -226,7 +226,7 @@ function drawTv(c:CanvasRenderingContext2D,game:boolean){
     }
     c.fillStyle='#dcef8a';c.beginPath();c.arc(108,-38,6,0,Math.PI*2);c.fill();c.restore()
     c.fillStyle='#dcef8a';c.fillRect(28,25,10,10)
-    c.fillStyle='#eee8da';c.font='700 16px monospace';c.fillText('MURY / DESK ARCHIVE',50,35)
+    c.fillStyle='#eee8da';c.font='700 16px monospace';c.fillText('MURY / ROOM ARCHIVE',50,35)
     c.fillStyle='#dcef8a';c.textAlign='right';c.fillText('STUDIO CHANNEL 01',740,35);c.textAlign='left'
     c.fillStyle='#eee8da';c.font='italic 700 83px Georgia'
     c.fillText('After',48,186);c.fillText('Hours.',50,266)

@@ -1,10 +1,11 @@
+import {isAccessory,type AccessoryId} from './accessoryColors'
 import {useCallback,useLayoutEffect,useReducer,useRef} from 'react'
 import type {Id} from '../catalog'
 import {storyFor,type StoryId,type Turn} from '../stories'
 import {posters} from '../apps/design/content'
 
 export type DisplayId='laptop'|'monitor'|'upper_monitor'|'tablet'
-export type UtilityId='clock'|'rgb_pad'|'water_bottle'
+export type UtilityId='clock'|'rgb_pad'|'water_bottle'|AccessoryId
 export type PosterId='poster_01'|'poster_02'|'poster_03'
 export type Mode='idle'|'entering'|'focused'|'exiting'|'utility'
 export type FocusZone='room'|'shelves'
@@ -14,7 +15,7 @@ export type CameraLink={mode:Mode,display:DisplayId|null,shelves:boolean,poster:
 const displays:readonly DisplayId[]=['laptop','monitor','upper_monitor','tablet']
 const shelfObjects:readonly string[]=['gojo','cat_plush','star_plush','clock','perfume','speaker']
 export function isDisplay(id:Id|null):id is DisplayId{return !!id&&(displays as readonly string[]).includes(id)}
-export function isUtility(id:Id|null):id is UtilityId{return id==='clock'||id==='rgb_pad'||id==='water_bottle'}
+export function isUtility(id:Id|null):id is UtilityId{return id==='clock'||id==='rgb_pad'||id==='water_bottle'||isAccessory(id)}
 export function isShelfItem(id:Id|null):boolean{return !!id&&shelfObjects.includes(id)}
 export function isPoster(id:Id|null):id is PosterId{return id==='poster_01'||id==='poster_02'||id==='poster_03'}
 
@@ -167,6 +168,7 @@ export function useFocus(enabled:boolean,live:boolean){
       return
     }
     if(isUtility(id)){
+      if(id==='water_bottle')rotation.current={yaw:0,pitch:0}
       rememberOrigin()
       dispatch({type:'open_utility',utility:id})
     }

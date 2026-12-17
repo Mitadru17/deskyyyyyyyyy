@@ -69,13 +69,19 @@ test('V3 Phases 6-8 / Spatial desktop continuity, inert Easter eggs, tablet inli
       await p.locator('.utility-close').click()
       await wait(p,'idle')
 
-      // Headphone stand opens single headphones inspector + RGB changes mood
+      // Headphone stand RGB remains independent of room mood
       await clickTarget(p,'rgb_pad')
       await p.waitForSelector('.utility-panel[open]')
       await p.locator('[data-mood=after]').click()
       await p.locator('.utility-close').click()
       assert.equal(await p.locator('main').getAttribute('data-mood'),'after')
       await clickTarget(p,'headphone_stand')
+      await p.waitForSelector('.utility-panel[data-utility=headphone_stand][open]')
+      await p.getByRole('button',{name:'LIME',exact:true}).click()
+      assert.equal(await p.getByRole('button',{name:'LIME',exact:true}).getAttribute('aria-pressed'),'true')
+      await p.locator('.utility-close').click()
+      await wait(p,'idle')
+      await clickTarget(p,'headphones')
       await wait(p,'focused')
       assert.equal(await p.locator('main').getAttribute('data-story'),'headphones')
       await p.locator('.put-back').click()

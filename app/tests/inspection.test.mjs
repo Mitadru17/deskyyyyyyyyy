@@ -157,7 +157,7 @@ test('Gate 5 / prop studies',async t=>{
       await p.locator('.shelf-back').click()
       await wait(p,'idle')
       assert.ok(await focus(p))
-      await select(p,'headphone_stand')
+      await select(p,'headphones')
       await wait(p,'focused')
       assert.equal(await p.locator('main').getAttribute('data-story'),'headphones')
       for(let i=0;i<4;i++){await key(p,'ArrowLeft');await key(p,'ArrowUp')}
@@ -197,7 +197,7 @@ test('Gate 5 / prop studies',async t=>{
         await close(p)
         assert.ok(await focus(p))
       }
-      for(const id of ['headphone_stand','perfume','headphones','perfume']){
+      for(const id of ['headphones','perfume','headphones','perfume']){
         await index(p,id)
         assert.deepEqual(await angle(p),[0,0])
         await key(p,'ArrowRight')

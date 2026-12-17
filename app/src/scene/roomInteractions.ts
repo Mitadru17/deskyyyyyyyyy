@@ -5,12 +5,13 @@ import {selectTvInput} from './mediaSetup'
 
 export type RoomAction='fridge'|'pillow'|'tv'|'console'|'ac'
 export type RoomSettings=Record<RoomAction,boolean>
-export const roomDefaults:RoomSettings={fridge:false,pillow:false,tv:true,console:false,ac:false}
+export const roomDefaults:RoomSettings={fridge:false,pillow:false,tv:false,console:false,ac:false}
 
 export function createRoomInteractions(root:T.Object3D){
   const pillow=root.getObjectByName('room_sofa_accent_cushion')
   const tv=root.getObjectByName('media_tv_replaceable')
   const screen=root.getObjectByName('media_tv_screen')
+  if(screen)screen.visible=roomDefaults.tv
   const consoleLed=root.getObjectByName('Recessed console status light')
   const ac=root.getObjectByName('room_wall_ac')
   const breeze=ac?mountAirflow(ac):null

@@ -1,3 +1,4 @@
+import {isAccessory,type AccessoryId} from '../state/accessoryColors'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Desk } from '../scene'
@@ -10,6 +11,7 @@ export interface GlbEmissiveBinding {
   material: T.MeshStandardMaterial
   baseEmissive: T.Color
   baseIntensity: number
+  accessory?:AccessoryId
 }
 
 export interface LoadedModelsHandle {
@@ -101,7 +103,7 @@ export function loadProductionModels(
             for (const m of mats) {
               if (m instanceof T.MeshStandardMaterial) {
                 // These open scan shells expose back faces when turned in the inspector.
-                if (m.name === 'PBR_Material' && (entry.id === 'gojo' || entry.id === 'cat_plush' || entry.id === 'headphones')) {
+                if (m.name === 'PBR_Material' && (entry.id === 'gojo' || entry.id === 'cat_plush' || entry.id === 'headphones' || entry.id === 'controller')) {
                   m.side = T.DoubleSide
                 }
                 const n = m.name.toLowerCase()
@@ -112,9 +114,9 @@ export function loadProductionModels(
                 } else if (n.includes('power_led')) {
                   emissives.push({ role: 'bank_led', material: m, baseEmissive: m.emissive.clone(), baseIntensity: m.emissiveIntensity || 2.5 })
                 } else if (n.includes('rgb_accent_pink')) {
-                  emissives.push({ role: 'rgb_pink', material: m, baseEmissive: m.emissive.clone(), baseIntensity: m.emissiveIntensity || 2.4 })
+                  emissives.push({ role: 'rgb_pink', accessory:isAccessory(entry.id)?entry.id:undefined, material: m, baseEmissive: m.emissive.clone(), baseIntensity: m.emissiveIntensity || 2.4 })
                 } else if (n.includes('rgb_accent_cyan')) {
-                  emissives.push({ role: 'rgb_cyan', material: m, baseEmissive: m.emissive.clone(), baseIntensity: m.emissiveIntensity || 2.2 })
+                  emissives.push({ role: 'rgb_cyan', accessory:isAccessory(entry.id)?entry.id:undefined, material: m, baseEmissive: m.emissive.clone(), baseIntensity: m.emissiveIntensity || 2.2 })
                 } else if (n.includes('lamp_shade')) {
                   emissives.push({ role: 'lamp_shade', material: m, baseEmissive: m.emissive.clone(), baseIntensity: m.emissiveIntensity || 1.45 })
                 } else if (n.includes('speaker_led')) {

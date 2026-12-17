@@ -7,6 +7,7 @@ import {posters} from './design/content'
 import {devProjects,stackGroups} from './dev/content'
 import {featuredWorks,studios} from './showcase/content'
 import {audioEngine} from '../audio/audioEngine'
+import {laptopIconPaths} from './laptopIcons'
 import './desktop.css'
 
 function AppContent({display,appId,videoRef}:{display:DisplayId,appId:string,videoRef:React.RefObject<HTMLVideoElement|null>}){
@@ -38,7 +39,7 @@ function AppContent({display,appId,videoRef}:{display:DisplayId,appId:string,vid
     return <div>
       <span className="desk-pill">SYSTEM · LEGION SLIM 5</span>
       <h3>WORKSTATION OVERVIEW</h3>
-      <p>Primary development display for MURY / DESK ARCHIVE VOL. 01. Green-lit keyboard deck paired with dual external monitors and landscape tablet.</p>
+      <p>Primary development display for MURY / ROOM ARCHIVE VOL. 01. Green-lit keyboard deck paired with dual external monitors and landscape tablet.</p>
     </div>
   }
   if(appId==='resume'){
@@ -247,18 +248,26 @@ export function DesktopScreen({display,mode,rect,exit,reduced}:Props){
       <div className="desktop-glass" style={{...(rect??undefined),backgroundImage:`url("${wallpaper}")`}}>
         <div className="desktop-bar">
           <strong>{cfg.code}<span>{activeIcon?` · ${activeIcon.label.toUpperCase()}`:''}</span></strong>
-          <button className="screen-back" onClick={handleBackToDesk}>← <span>Back to </span>desk</button>
+          <button className="screen-back" onClick={handleBackToDesk} aria-label="Back to desk">← <span>Back to </span>desk</button>
         </div>
         <div className="desktop-surface">
-          <div className="desk-icon-grid" role="list" aria-label={cfg.title+' desktop icons'}>
-            {cfg.icons.map(icon=><button key={icon.id} role="listitem" className="desk-icon"
-              data-icon={icon.id} data-easter={icon.kind==='easter_egg'}
-              style={{'--icon-accent':icon.accent} as React.CSSProperties}
-              aria-pressed={state.openAppId===icon.id}
-              onClick={()=>desktopStore.openApp(display,icon.id)}>
-              <span className="desk-icon-glyph">{icon.glyph}</span>
-              <span className="desk-icon-label">{icon.label}</span>
-            </button>)}
+          <div className="desk-icon-grid" role="group" aria-label={cfg.title+' desktop apps'}>
+            {cfg.icons.map(icon=>{
+              const paths=display==='laptop'?laptopIconPaths(icon.id):undefined
+              return <button key={icon.id} type="button" className="desk-icon"
+                data-icon={icon.id} data-easter={icon.kind==='easter_egg'}
+                style={{'--icon-accent':icon.accent} as React.CSSProperties}
+                aria-pressed={icon.kind==='app'?state.openAppId===icon.id:undefined}
+                onClick={()=>desktopStore.openApp(display,icon.id)}>
+                <span className={'desk-icon-glyph'+(paths?' desk-icon-mark':'')} aria-hidden="true">
+                  {paths?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+                    strokeLinecap="round" strokeLinejoin="round" focusable="false">
+                    {paths.map(path=><path key={path} d={path}/>)}
+                  </svg>:icon.glyph}
+                </span>
+                <span className="desk-icon-label">{icon.label}</span>
+              </button>
+            })}
           </div>
           {state.easterNote&&<div className="desk-easter-note" role="status">{state.easterNote}</div>}
           {state.openAppId&&<div className="desk-window" data-open-app={state.openAppId} role="region" aria-label={activeIcon?.label}>

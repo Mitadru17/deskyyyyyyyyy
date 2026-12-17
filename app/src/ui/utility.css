@@ -78,3 +78,25 @@
 @media(min-aspect-ratio:1/1){
   .utility-panel[data-bottle-live] .utility-body{max-height:49dvh}
 }
+/* The bottle keeps the same real model and the shared object turn gestures. */
+.utility-panel[data-bottle-live] .bottle-turn-area{
+  --axis:calc((100dvh - 58px) * .5);
+  --spot:67%;--touch:min(42vw,67dvh);pointer-events:auto
+}
+.bottle-turn-buttons{
+  position:absolute;left:67%;bottom:max(3.6dvh,env(safe-area-inset-bottom));z-index:2;
+  transform:translateX(-50%);display:flex;gap:8px;pointer-events:auto;
+}
+.bottle-turn-buttons button{
+  min-height:44px;padding:0 14px;white-space:nowrap;
+  border:2px solid #15151a;background:#102a32;color:#d7fff0
+}
+.bottle-turn-buttons button:focus-visible{outline:3px solid #adfff0;outline-offset:3px}
+.bottle-turn-buttons button:disabled{opacity:.56}
+@media(max-aspect-ratio:1/1) and (min-height:541px){
+  .utility-panel[data-bottle-live] .bottle-turn-area{--spot:50%;--axis:43dvh;--touch:min(75vw,37dvh)}
+  .bottle-turn-buttons{left:50%;bottom:calc(30dvh + 44px)}
+}
+.accessory-swatch{display:inline-block;width:14px;height:14px;border:1px solid #525461;border-radius:50%;vertical-align:-2px}
+.ceiling-color{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ceiling-color input{width:64px;height:44px;border:1px solid #15151a;cursor:pointer}

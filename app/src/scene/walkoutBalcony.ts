@@ -43,6 +43,7 @@ export function addWalkoutBalcony(k:Kit,wall:T.Group){
   const grout=new T.MeshStandardMaterial({color:'#403c38',roughness:.96})
   const stucco=new T.MeshStandardMaterial({color:'#afa496',roughness:.89})
   const steel=new T.MeshStandardMaterial({color:'#34363a',roughness:.68,metalness:.24,envMapIntensity:.28})
+  const guardPaint=new T.MeshStandardMaterial({color:'#242824',roughness:.79,metalness:.12,envMapIntensity:.18})
   const teak=new T.MeshStandardMaterial({color:'#8b6447',roughness:.74})
   const rimY=floor-.45, topY=head-.45
   const ext=(name:string,x:number,y:number,z:number,w:number,h:number,d:number,mat:T.Material,r=0)=>{
@@ -61,21 +62,21 @@ export function addWalkoutBalcony(k:Kit,wall:T.Group){
   for(let n=0;n<10;n++)ext('balcony_soffit_seam',-width/2+.015+n*(width-.03)/9,topY+.004,-.113,.0018,.002,.69,grout)
 
   const zGuard=-.443, yGuard=rimY+.96
-  ext('balcony_guard_top',0,yGuard,zGuard,width+.09,.029,.026,steel,.003)
-  ext('balcony_guard_bottom',0,rimY+.055,zGuard,width+.09,.016,.018,steel,.002)
+  ext('balcony_guard_top',0,yGuard,zGuard,width+.09,.022,.021,guardPaint,.002)
+  ext('balcony_guard_bottom',0,rimY+.055,zGuard,width+.09,.014,.016,guardPaint,.002)
   for(let n=0;n<12;n++){
     const x=-(width+.05)/2+n*(width+.05)/11
     const end=n===0||n===11
-    ext('balcony_guard_picket',x,(yGuard+rimY+.049)/2,zGuard,end?.021:.008,.914,end?.018:.008,steel,.001)
-    if(end)ext('balcony_guard_anchor',x,rimY+.014,zGuard,.046,.010,.033,steel,.002)
+    ext('balcony_guard_picket',x,(yGuard+rimY+.049)/2,zGuard,end?.021:.008,.914,end?.018:.007,guardPaint,.001)
+    if(end)ext('balcony_guard_anchor',x,rimY+.014,zGuard,.046,.010,.033,guardPaint,.002)
   }
   for(const x of [-(width+.07)/2,(width+.07)/2]){
-    ext('balcony_guard_return',x,yGuard,-.126,.022,.025,.634,steel,.002)
-    for(const z of [-.35,-.25,-.15,-.05,.05,.15])ext('balcony_guard_side_picket',x,rimY+.465,z,.01,.915,.009,steel)
+    ext('balcony_guard_return',x,yGuard,-.126,.019,.022,.634,guardPaint,.002)
+    for(const z of [-.35,-.25,-.15,-.05,.05,.15])ext('balcony_guard_side_picket',x,rimY+.465,z,.008,.915,.008,guardPaint)
   }
 
   // Counter the facade's visual rake locally so the ceramic pot stays round.
-  const planter=group(balc,'balcony_floor_planter',[-width/2+.16,rimY+.010,-.311])
+  const planter=group(balc,'balcony_floor_planter',[-width/2+.18,rimY+.010,-.350])
   const ps=.69
   planter.matrixAutoUpdate=false
   planter.matrix.set(ps,0,-rake*ps,planter.position.x,0,ps,0,planter.position.y,

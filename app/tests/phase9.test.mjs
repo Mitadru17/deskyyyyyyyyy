@@ -78,9 +78,9 @@ test('Phase 9 / All four display apps, personal stories, live clock and RGB pad'
       await p.close()
     })
 
-    await t.test('Phase 9B personal stories, controller_dock redirect, zero draft discovery credit, fallback angles',async()=>{
+    await t.test('Phase 9B personal stories, controller and dock route separately, zero draft discovery credit, fallback angles',async()=>{
       const p=await fresh()
-      for(const [pickId,storyId] of [['keyboard','keyboard'],['controller_dock','controller'],['watch','watch'],['monster_can','monster_can']]){
+      for(const [pickId,storyId] of [['keyboard','keyboard'],['controller','controller'],['watch','watch'],['monster_can','monster_can']]){
         await select(p,pickId)
         await wait(p,'focused')
         assert.equal(await p.locator('main').getAttribute('data-story'),storyId)
@@ -88,6 +88,11 @@ test('Phase 9 / All four display apps, personal stories, live clock and RGB pad'
         await p.locator('.put-back').click()
         await wait(p,'idle')
       }
+      await select(p,'controller_dock')
+      await p.waitForSelector('.utility-panel[data-utility=controller_dock][open]')
+      await p.getByRole('button',{name:'CYAN',exact:true}).click()
+      await p.locator('.utility-close').click()
+      await wait(p,'idle')
       // Gojo via nested shelf explore
       await select(p,'shelves')
       await wait(p,'focused')

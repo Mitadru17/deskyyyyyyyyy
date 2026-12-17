@@ -35,6 +35,9 @@
   display:inline-block;padding:3px 7px;background:var(--icon-accent,#e7ff38);color:#0c0d14;
   font-size:11px;align-self:flex-start
 }
+/* Sized as marks, not text labels: clean silhouettes on the colored app plates. */
+.desk-icon-mark{display:grid;place-items:center;width:32px;height:30px;padding:3px;border-radius:5px}
+.desk-icon-mark svg{display:block;width:24px;height:24px}
 .desk-icon-label{font-size:11.5px;line-height:1.15;word-break:break-word}
 .desk-easter-note{
   position:absolute;left:2.5cqw;bottom:2.8cqh;background:#12131d;color:#e7ff38;

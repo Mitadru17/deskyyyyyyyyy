@@ -55,8 +55,8 @@ export const storyIds=Object.keys(stories) as StoryId[]
 
 export function storyFor(id:Id|null):StoryId|null{
   if(!id)return null
-  if(id==='headphone_stand'||id==='headphones')return 'headphones'
-  if(id==='controller_dock'||id==='controller')return 'controller'
+  if(id==='headphones')return 'headphones'
+  if(id==='controller')return 'controller'
   return id in stories?(id as StoryId):null
 }
 

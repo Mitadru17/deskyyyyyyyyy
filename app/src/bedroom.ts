@@ -36,19 +36,31 @@ export function addBedroom(k:Kit,room:T.Group){
   for(const x of [-3.402,3.612]) shellBox([x,2.092,2.06],[.040,.019,5.07],'#52515e',.002)
 
   const ac=group(room,'room_wall_ac',[3.558,1.64,.54]);ac.rotation.y=-Math.PI/2
-  box(ac,[0,-.01,0],[.880,.260,.095],'#6b6b75',.026)
-  box(ac,[0,.012,.045],[.864,.230,.107],'#c7c3bb',.038).name='matte rounded split AC fascia'
-  box(ac,[0,.077,.100],[.782,.003,.002],'#8c8b91',.001).name='service lid seam'
-  box(ac,[.326,.036,.102],[.094,.026,.004],'#777c83',.003).name='smoked indicator recess'
-  box(ac,[0,-.066,.103],[.737,.043,.014],'#3d3f46',.008).name='recessed AC exhaust'
-  const louvers=group(ac,'room_ac_louvers',[0,-.066,.111])
+  const housingMat=new T.MeshStandardMaterial({color:'#d9d6d2',roughness:.71,envMapIntensity:.32})
+  const trimMat=new T.MeshStandardMaterial({color:'#858e96',roughness:.48,metalness:.24})
+  box(ac,[0,-.004,0],[.884,.240,.095],'#6b6b75',.026).name='recessed split AC mounting plate'
+  const shell=new RoundedBoxGeometry(.876,.224,.112,6,.047)
+  const shellPosition=shell.attributes.position
+  for(let i=0;i<shellPosition.count;i++){
+    const x=shellPosition.getX(i),y=shellPosition.getY(i),z=shellPosition.getZ(i)
+    const crown=1-Math.pow(x/.438,4)
+    shellPosition.setZ(i,z+(z>0?.014:0)*crown*(1-Math.pow(y/.112,2)))
+  }
+  shell.computeVertexNormals()
+  mesh(ac,shell,[0,.014,.043],housingMat).name='crowned satin AC fascia'
+  box(ac,[0,.083,.103],[.756,.002,.003],'#a4a6a8',.001).name='overlapping service lid shadow line'
+  box(ac,[.318,.035,.113],[.101,.026,.005],'#777c83',.004).name='smoked indicator pocket'
+  box(ac,[.318,.035,.116],[.092,.020,.0025],'#555d65',.003).name='smoked status lens'
+  box(ac,[0,-.070,.108],[.762,.044,.024],trimMat,.014).name='recessed graphite exhaust surround'
+  box(ac,[0,-.069,.120],[.727,.031,.004],'#343a40',.005)
+  const louvers=group(ac,'room_ac_louvers',[0,-.066,.116])
   louvers.rotation.x=.06
-  for(let i=0;i<3;i++)box(louvers,[0,-.015+i*.015,0],[.718,.0035,.018],'#7a7881',.001)
+  for(let i=0;i<3;i++)box(louvers,[0,-.011+i*.011,0],[.711,.0028,.019],'#787e85',.001)
   box(ac,[0,.128,.036],[.773,.006,.065],'#85848a',.003).name='filter intake inset'
   for(let j=0;j<14;j++)box(ac,[-.359+j*.055,.132,.036],[.039,.002,.046],'#66646b')
-  for(const x of [-.428,.428])box(ac,[x,.011,.049],[.004,.149,.077],'#8d8a89',.001)
+  for(const x of [-.422,.422])box(ac,[x,.010,.052],[.011,.145,.058],'#b0b3b6',.005).name='soft satin shell end trim'
   const indicator=new T.MeshStandardMaterial({color:'#7b987f',emissive:'#52885f',emissiveIntensity:.28,roughness:.7})
-  const led=box(ac,[.345,.037,.102],[.014,.005,.003],indicator,.001)
+  const led=box(ac,[.345,.036,.118],[.014,.005,.003],indicator,.001)
   led.name='room_ac_indicator';led.visible=false
 
   const bed=group(room,'bedroom_bed',BED_CENTER)
@@ -83,59 +95,61 @@ export function addBedroom(k:Kit,room:T.Group){
     for(const y of [.331,.646])box(bed,[side*.468,y,.902],[.16,.008,.019],wood,.003)
   }
   const weave=paint(64,64,c=>{
-    c.fillStyle='#bbb4ad';c.fillRect(0,0,64,64)
+    // Bump-only neutral fiber, so the repeat can never stain the linen color.
+    c.fillStyle='#b8b8b8';c.fillRect(0,0,64,64)
     for(let i=0;i<64;i+=2){
-      c.fillStyle=i%4?'#d5c9be':'#aaa29e';c.fillRect(i,0,1,64)
-      c.fillStyle=i%4?'#eee5d141':'#5f50523b';c.fillRect(0,i,64,1)
+      c.fillStyle=i%4?'#bebebe':'#b2b2b2';c.fillRect(i,0,1,64)
+      c.fillStyle=i%4?'#c4c4c43a':'#a9a9a937';c.fillRect(0,i,64,1)
     }
   })
-  weave.wrapS=weave.wrapT=T.RepeatWrapping;weave.repeat.set(11,16)
-  const fabric=(color:string)=>new T.MeshStandardMaterial({color,map:weave,bumpMap:weave,bumpScale:.00125,
-    roughness:.91,envMapIntensity:.26,side:T.DoubleSide})
-  const cotton=fabric('#d0c5b8'),duvet=fabric('#707f87'),blush=fabric('#a88482')
+  weave.wrapS=weave.wrapT=T.RepeatWrapping;weave.repeat.set(16,24)
+  const fabric=(color:string)=>new T.MeshStandardMaterial({color,bumpMap:weave,bumpScale:.00039,
+    roughness:.91,envMapIntensity:.27,side:T.DoubleSide})
+  const cotton=fabric('#ecedeb'),duvet=fabric('#b8c9d3'),blush=fabric('#af9697')
   mesh(bed,new RoundedBoxGeometry(1.11,.206,1.89,4,.063),[0,.294,-.015],cotton).name='piped cotton mattress'
   const corners:Vec[]=[[-.50,.324,-.934],[-.548,.324,-.885],[-.548,.324,.856],[-.50,.324,.913],[.50,.324,.913],[.548,.324,.856],[.548,.324,-.885],[.50,.324,-.934],[-.50,.324,-.934]]
   cord(bed,corners,.0024,seam)
 
   function quiltPoint(u:number,v:number):Vec{
     // The sides drape past the mattress radius and the foot wraps down naturally.
-    const edge=Math.pow(Math.abs(u),8),foot=Math.pow(1-v,14)
-    const wave=Math.sin(u*13+v*8)*.012+.007*Math.cos(v*19-u*9)
-    const bodyDip=.013*Math.exp(-(((u+.28)*2.5)**2+((v-.70)*4.4)**2))
-    const puckers=.0035*(1-Math.cos(u*Math.PI*7))*(1-Math.cos(v*Math.PI*12))
-    return [u*(.558+.038*Math.sin(v*Math.PI))+.006*Math.sin(v*18)*edge,
-      .422-.152*edge-.10*foot+wave+puckers-bodyDip,-.961+v*1.565+.014*Math.sin(u*8)*foot]
+    // Keep the top physically above the mattress; only drop after the rounded edges.
+    const edge=T.MathUtils.smoothstep(Math.abs(u),.91,1)
+    const foot=1-T.MathUtils.smoothstep(v,0,.034)
+    const broadFold=.0040*Math.sin(u*8+v*12)+.0040*Math.cos(v*13-u*9)
+    const centerDip=.0037*Math.exp(-(((u+.20)*2.4)**2+((v-.67)*5.0)**2))
+    return [u*(.563+.026*Math.sin(v*Math.PI))+.004*Math.sin(v*15)*edge,
+      .429-.141*edge-.088*foot+broadFold-centerDip,-.966+v*1.574+.010*Math.sin(u*7)*foot]
   }
   const quilt=new T.PlaneGeometry(1,1,58,52), qp=quilt.attributes.position
   for(let i=0;i<qp.count;i++)qp.setXYZ(i,...quiltPoint(qp.getX(i)*2,qp.getY(i)+.5))
   quilt.computeVertexNormals()
   mesh(bed,quilt,[0,0,0],duvet).name='tessellated draped quilt'
-  for(const u of [-.985,-.69,-.34,0,.34,.69,.985]){
+  for(const u of [-.982,-.48,0,.48,.982]){
     const points:Vec[]=Array.from({length:26},(_,i)=>{
       const [x,y,z]=quiltPoint(u,i/25);return [x,y+.002,z]
     })
-    cord(bed,points,.00125,'#777d87')
+    cord(bed,points,.00075,'#a8bfc9')
   }
   const runner=new T.PlaneGeometry(1,1,32,16),rp=runner.attributes.position
   for(let i=0;i<rp.count;i++){
     const u=rp.getX(i)*1.72,v=.08+(rp.getY(i)+.5)*.23
     const [x,y,z]=quiltPoint(u,v)
-    rp.setXYZ(i,x+.008*Math.sin(v*52),y+.009+.008*Math.cos(u*13+v*26),z)
+    rp.setXYZ(i,x+.008*Math.sin(v*52),y+.015+.004*Math.cos(u*11+v*20),z)
   }
   runner.computeVertexNormals()
-  mesh(bed,runner,[0,0,0],fabric('#77666a')).name='folded woven bed runner'
+  mesh(bed,runner,[0,0,0],fabric('#8395a2')).name='folded woven bed runner'
   const coverHem:Vec[]=Array.from({length:25},(_,i)=>{
     const [x,y,z]=quiltPoint(-1+i/12,.988);return [x,y+.002,z]
   })
-  cord(bed,coverHem,.0025,'#a2a8ae')
+  cord(bed,coverHem,.0017,'#dbe4e9')
   for(const [x,z,roll,material] of [[-.262,.697,-.05,cotton],[.256,.718,.069,cotton],[-.205,.570,.24,blush]] as const){
     const smaller=material===blush,sx=smaller?.26:.478,sz=smaller?.225:.335
     const geo=new RoundedBoxGeometry(sx,.104,sz,5,.048),p=geo.attributes.position
     for(let i=0;i<p.count;i++){
       const px=p.getX(i),py=p.getY(i),pz=p.getZ(i)
       const inner=(1-Math.abs(px)*2/sx)*(1-Math.abs(pz)*2/sz)
-      const compressed=smaller?0:.016*Math.exp(-((px/sx*3.1)**2+(pz/sz*3.7)**2))
-      p.setY(i,py+(py>0?.034:0)*inner-(py>0?compressed:0)+inner*.003*Math.sin(px*45+pz*35))
+      const compressed=smaller?0:.010*Math.exp(-((px/sx*3.1)**2+(pz/sz*3.7)**2))
+      p.setY(i,py+(py>0?.026:0)*inner-(py>0?compressed:0)+inner*.0015*Math.sin(px*26+pz*28))
     }
     geo.computeVertexNormals()
     const pillow=group(bed,'stitched_pillow',[x,smaller?.482:.441,z])

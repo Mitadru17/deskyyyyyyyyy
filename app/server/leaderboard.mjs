@@ -42,7 +42,7 @@ export function makeLeaderboard({load,save,secret,now=Date.now,makeId=randomUUID
     }
     if(request.method!=='POST')return bad('Method not allowed.',405,{...noStore,Allow:'GET, POST'})
     const ownOrigin=new URL(request.url).origin
-    if(request.headers.get('origin')!==ownOrigin)return bad('Post from Desk Archive.',403)
+    if(request.headers.get('origin')!==ownOrigin)return bad('Post from Room Archive.',403)
     if(!request.headers.get('content-type')?.toLowerCase().startsWith('application/json'))return bad('Send a JSON entry.',415)
     let clean
     try{clean=cleanEntry(await body(request))}catch{return bad('Could not read the submission.')}

@@ -1,7 +1,8 @@
-import {useLayoutEffect,useRef,useState,type PointerEvent} from 'react'
-import {rotation,stories,type StoryId,type Turn} from '../stories'
+import {useLayoutEffect,useRef,useState} from 'react'
+import {stories,type StoryId} from '../stories'
 import type {Focus} from '../state/screen'
 import {TypingTest} from './TypingTest'
+import {TURN_STEP,useInspectionTurn} from './useInspectionTurn'
 import './inspection.css'
 
 export function PrintField({id}:{id:StoryId|'water_bottle'}){
@@ -27,72 +28,27 @@ type Props={id:StoryId,focus:Focus,live:boolean,reduced:boolean}
 export function Inspector({id,focus,live,reduced}:Props){
   const item=stories[id]
   const dialog=useRef<HTMLDialogElement>(null)
-  const pad=useRef<HTMLDivElement>(null)
-  const [angle,setAngle]=useState<Turn>(focus.rotation.current)
+  const controls=useInspectionTurn(focus,live)
+  const {angle,ready,turn}=controls
   const [missing,setMissing]=useState(false)
-  const drag=useRef<{id:number,x:number,y:number,start:Turn,span:number}|null>(null)
-  const ready=focus.mode==='focused'
-  const step=32.5
-  function cancel(){
-    const pointer=drag.current?.id
-    drag.current=null
-    if(pointer!==undefined&&pad.current?.hasPointerCapture(pointer))pad.current.releasePointerCapture(pointer)
-    pad.current?.removeAttribute('data-drag')
-  }
-  function exit(){cancel();focus.exit()}
-  function turn(yaw:number,pitch:number){
-    if(!ready)return
-    const next=rotation(live?yaw:Math.round(yaw/step)*step,live?pitch:0)
-    focus.rotation.current=next
-    focus.invalidateTurn.current?.()
-    setAngle(next)
-  }
-  function down(e:PointerEvent<HTMLDivElement>){
-    if(!ready||drag.current||!e.isPrimary||e.button!==0)return
-    e.preventDefault()
-    drag.current={id:e.pointerId,x:e.clientX,y:e.clientY,start:focus.rotation.current,span:e.currentTarget.clientWidth}
-    e.currentTarget.setPointerCapture(e.pointerId)
-    e.currentTarget.dataset.drag='true'
-  }
-  function move(e:PointerEvent<HTMLDivElement>){
-    const d=drag.current
-    if(!d||e.pointerId!==d.id)return
-    turn(d.start.yaw+(e.clientX-d.x)*170/d.span,d.start.pitch+(e.clientY-d.y)*80/d.span)
-  }
+  const step=TURN_STEP
+  function exit(){controls.cancel();focus.exit()}
   useLayoutEffect(()=>{
     const panel=dialog.current!
     panel.showModal()
     return ()=>panel.close()
   },[])
-  useLayoutEffect(()=>{
-    cancel()
-    window.addEventListener('resize',cancel)
-    window.addEventListener('blur',cancel)
-    return ()=>{
-      cancel()
-      window.removeEventListener('resize',cancel)
-      window.removeEventListener('blur',cancel)
-    }
-  },[ready,live])
   const frames=Math.round(angle.yaw/step)+2
   return <dialog className="inspector" ref={dialog} data-mode={focus.mode} data-reduced={reduced}
     aria-labelledby="story-title" aria-describedby="story-text"
     onCancel={e=>{e.preventDefault();exit()}}
     onKeyDown={e=>{
-      const {yaw,pitch}=focus.rotation.current
-      switch(e.key){
-        case 'Escape':if(!e.repeat)exit();break
-        case 'ArrowLeft':turn(yaw-step,pitch);break
-        case 'ArrowRight':turn(yaw+step,pitch);break
-        case 'ArrowUp':turn(yaw,pitch-8);break
-        case 'ArrowDown':turn(yaw,pitch+8);break
-        case 'Home':turn(0,0);break
-        default:return
-      }
-      e.stopPropagation()
-      e.preventDefault()
+      if(e.key==='Escape'){
+        if(!e.repeat)exit()
+        e.stopPropagation();e.preventDefault()
+      }else controls.onKeyDown(e)
     }}>
-    <div className="story-brand" aria-hidden="true"><b>MURY</b> <span>/ </span>DESK ARCHIVE</div>
+    <div className="story-brand" aria-hidden="true"><b>MURY</b> <span>/ </span>ROOM ARCHIVE</div>
     <button className="put-back" onClick={exit} aria-label="Back to desk">← <span>Back to </span>desk</button>
     <div className="story-notes">
       <div className="story-kind">{item.label}</div>
@@ -102,10 +58,8 @@ export function Inspector({id,focus,live,reduced}:Props){
       </svg>
       <p id="story-text">{item.body}</p>
     </div>
-    <div className="turn-area" ref={pad} role="img" aria-label={item.label+'. Drag or use arrow keys to turn. Home resets the view.'}
-      onPointerDown={down} onPointerMove={move} onPointerUp={e=>{
-        if(e.pointerId===drag.current?.id){move(e);cancel()}
-      }} onPointerCancel={cancel} onLostPointerCapture={cancel}>
+    <div className="turn-area" {...controls.surface} role="img"
+      aria-label={item.label+'. Drag or use arrow keys to turn. Home resets the view.'}>
       {!live&&(missing?<span className="missing">Preview unavailable</span>:
         <img draggable={false} alt="" src={'/inspect/'+id+'-'+frames+'.png'} onError={()=>setMissing(true)}/>)}
     </div>

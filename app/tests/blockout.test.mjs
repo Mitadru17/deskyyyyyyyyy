@@ -96,21 +96,20 @@ test('Gate 2 regression / physical desk and target review',async t=>{
           await page.locator('.shelf-back').click()
           await page.waitForSelector('main[data-screen=idle]')
         }
-        if(['headphones','headphone_stand','keyboard','mouse','controller','controller_dock','earbuds','watch','monster_can'].includes(id)){
+        if(['headphones','keyboard','mouse','controller','earbuds','watch','monster_can'].includes(id)){
           await page.waitForSelector('.inspector[data-mode=focused]')
-          const expected=id==='headphone_stand'?'headphones':id==='controller_dock'?'controller':id
-          assert.equal(await page.locator('main').getAttribute('data-story'),expected)
+          assert.equal(await page.locator('main').getAttribute('data-story'),id)
           await page.locator('.put-back').click()
           await page.waitForSelector('main[data-screen=idle]')
         }
-        if(['rgb_pad','water_bottle'].includes(id)){
+        if(['rgb_pad','water_bottle','headphone_stand','controller_dock'].includes(id)){
           await page.waitForSelector('.utility-panel[open]')
           await page.locator('.utility-close').click()
           await page.waitForSelector('main[data-screen=idle]')
         }
         checked.push(id)
       }
-      if(await page.locator('.balcony-toggle').count())await page.locator('.balcony-toggle').click()
+      if(await page.getByRole('button',{name:/Open balcony/}).count())await page.getByRole('button',{name:/Open balcony/}).click()
       await page.keyboard.press('Escape')
       await button('Labels').click()
       await shot('studio-labels-1440x900')
@@ -172,7 +171,7 @@ test('Gate 2 regression / physical desk and target review',async t=>{
       await page.setViewportSize({width:844,height:390})
       await page.waitForTimeout(450)
       assert.equal(await selection(),'poster_03')
-      if(await page.locator('.balcony-toggle').count())await page.locator('.balcony-toggle').click()
+      if(await page.getByRole('button',{name:/Open balcony/}).count())await page.getByRole('button',{name:/Open balcony/}).click()
       await page.keyboard.press('Escape')
       assert.equal(await selection(),'')
     })

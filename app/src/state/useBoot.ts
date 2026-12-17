@@ -1,3 +1,5 @@
+import {restoreCeilingAccent,type CeilingAccent} from './ceilingAccent'
+import type {AccessoryColor,AccessoryId} from './accessoryColors'
 import {useCallback,useEffect,useLayoutEffect,useReducer,useState} from 'react'
 import {targets,isSetup} from '../catalog'
 import {boot,initial,timeline} from './boot'
@@ -43,6 +45,12 @@ export function useBoot(ready:boolean,liveSeat=false){
     const clamped=Math.max(0.25,Math.min(1.5,rgbIntensity))
     save(s=>({...s,preferences:{...s.preferences,rgbIntensity:clamped}}))
   },[])
+  const setCeilingAccent=useCallback((ceilingAccent:CeilingAccent)=>{
+    save(s=>({...s,preferences:{...s.preferences,ceilingAccent:restoreCeilingAccent(ceilingAccent)}}))
+  },[])
+  const setAccessoryColor=useCallback((id:AccessoryId,color:AccessoryColor|null)=>{
+    save(s=>({...s,preferences:{...s.preferences,accessories:{...s.preferences.accessories,[id]:color}}}))
+  },[])
   const toggleRoomLight=useCallback(()=>{
     save(s=>({...s,preferences:{...s.preferences,roomLightOn:!s.preferences.roomLightOn}}))
   },[])
@@ -71,7 +79,7 @@ export function useBoot(ready:boolean,liveSeat=false){
   },[])
   return {
     state,send,reduced,saved,reset,motion,
-    setLighting,setRgbIntensity,toggleRoomLight,setRoomLightOn,
+    setLighting,setRgbIntensity,setAccessoryColor,setCeilingAccent,toggleRoomLight,setRoomLightOn,
     toggleLamp,toggleRightCurtain,toggleBalcony,
     setMusicVolume,toggleSfxMuted,recordDiscovery,
   }
