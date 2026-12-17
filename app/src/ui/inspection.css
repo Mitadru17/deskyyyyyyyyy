@@ -138,3 +138,7 @@ main[data-story=keyboard] .story-notes{top:39%}
   main[data-story=keyboard] .story-notes h2{font-size:min(7.9vw,12dvh)}
   main[data-story=keyboard] .story-notes p{margin-top:2dvh}
 }
+
+@media(max-aspect-ratio:1/1){
+  main[data-story=keyboard] .object-shadow{display:none}
+}
