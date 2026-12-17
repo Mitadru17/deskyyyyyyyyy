@@ -124,7 +124,7 @@ export function addWasteBin(k:Kit,floor:T.Group){
   k.mesh(bin,profile([[.110,.238],[.112,.241],[.113,.244],[.113,.247],[.112,.249],[.110,.250],
     [.106,.250],[.103,.249],[.101,.247],[.100,.245],[.100,.239]]),[0,0,0],lip).name='rounded rolled rim'
   k.mesh(bin,profile([[.100,.241],[.099,.228],[.096,.214],[.075,.037],[.073,.029],
-    [.069,.024],[.064,.023],[0,.023]]),[0,0,0],inside).name='deep removable molded insert'
+    [.069,.024],[.064,.023],[0,.023]]),[0,0,0],inside).name='deep dark open interior'
   // Original high-contrast print follows the vessel instead of hovering as a flat plaque.
   const yaw=-.68
   const label=paint(512,234,c=>{
