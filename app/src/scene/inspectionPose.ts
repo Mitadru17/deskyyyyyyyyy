@@ -17,7 +17,9 @@ export function inspectionPose(desk:Desk,id:InspectionId){
   const shadow=desk.root.getObjectByName('contact_'+id) as T.Mesh<T.PlaneGeometry,T.MeshBasicMaterial>|undefined
   const opacity=shadow?.material.opacity??0
   const label=node.getObjectByName('study_label')
-  node.updateWorldMatrix(true,true)
+  // SkinnedMesh updates its attached bind inverse in updateMatrixWorld.
+  parent.updateWorldMatrix(true,false)
+  node.updateMatrixWorld(true)
   const position=node.position.clone(),orientation=node.quaternion.clone(),scale=node.scale.clone()
   const box=new T.Box3().setFromObject(node,true)
   const origin=box.getCenter(new T.Vector3())
@@ -41,7 +43,7 @@ export function inspectionPose(desk:Desk,id:InspectionId){
     node.scale.copy(scale)
     if(shadow)shadow.material.opacity=opacity
     if(label)label.visible=false
-    node.updateWorldMatrix(false,true)
+    node.updateMatrixWorld(true)
   }
   function fit(camera:T.PerspectiveCamera,w:number,h:number,portrait:boolean){
     camera.updateMatrixWorld()
@@ -85,7 +87,7 @@ export function inspectionPose(desk:Desk,id:InspectionId){
     node.position.copy(parent.worldToLocal(world)).sub(offset)
     if(shadow)shadow.material.opacity=opacity*(1-smooth(t,0,.16))
     if(label)label.visible=t>.4&&!node.getObjectByName('glb_visual_perfume')
-    node.updateWorldMatrix(false,true)
+    node.updateMatrixWorld(true)
   }
   return {node,reset,fit,apply}
 }

@@ -3,7 +3,7 @@ import { type Id } from './catalog'
 import { type Desk } from './scene'
 
 export type Point = {x:number,y:number}
-export type Projection = Partial<Record<Id|'waste_bin',Point>>
+export type Projection = Partial<Record<Id|'waste_bin'|'chair',Point>>
 
 // Fit the extended seated room composition rather than off-edge wall extremes.
 // Bounds exclude GLBs and lower floor-level extensions so camera framing remains seated at the desk.

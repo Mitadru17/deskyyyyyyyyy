@@ -98,6 +98,11 @@ export function poster(n: number) {
   return paint(384,500,c=>{
     c.fillStyle='#e8e4da'
     c.fillRect(0,0,384,500)
+    const rand=randomSequence(331+n)
+    for(let i=0;i<16500;i++){
+      c.fillStyle=rand()<.53?'#41362a12':'#fffaf44d'
+      c.fillRect(rand()*384,rand()*500,1+rand(),1)
+    }
     c.strokeStyle='#8f8b8b'
     c.lineWidth=2
     c.strokeRect(16,16,352,468)

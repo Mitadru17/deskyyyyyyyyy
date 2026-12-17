@@ -78,3 +78,18 @@ test('litter lifts, returns on a miss and only removes after falling below the r
     globalThis.cancelAnimationFrame=originalCancel
   }
 })
+
+test('oblique projected rim accepts near-edge phone and mouse releases, not the bin front',()=>{
+  const width=390,height=447,opening=new Vector3(.21,-.4,.35)
+  const camera=new PerspectiveCamera(44,width/height,.01,20)
+  camera.position.set(-1.5,.63,2)
+  camera.lookAt(0,.1,0)
+  camera.updateMatrixWorld()
+  const center=opening.clone().project(camera)
+  const at=(x,y)=>new Vector2(center.x+2*x/width,center.y+2*y/height)
+  assert(dropAtOpening(at(32,0),opening,.101,width,height,camera,true),'touch at projected right lip')
+  assert(dropAtOpening(at(0,20),opening,.101,width,height,camera,true),'touch just outside foreshortened far lip')
+  assert(dropAtOpening(at(0,12),opening,.101,width,height,camera,false),'mouse just outside far lip')
+  assert(!dropAtOpening(at(45,0),opening,.101,width,height,camera,true),'release beside the bin')
+  assert(!dropAtOpening(at(0,-44),opening,.101,width,height,camera,true),'release at the bottom of the bin body')
+})

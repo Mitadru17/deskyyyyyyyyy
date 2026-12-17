@@ -5,16 +5,27 @@ import type { Paper } from '../state/boot'
 export function dropAtOpening(pointer:Vector2, opening:Vector3, radius:number,w:number,h:number,camera:Camera,touch:boolean){
   const center=opening.clone().project(camera)
   if(center.z < -1||center.z > 1)return false
-  const left=opening.clone().add(new Vector3(radius,0,0)).project(camera)
-  const front=opening.clone().add(new Vector3(0,0,radius)).project(camera)
-  const rx=Math.max(touch?17:11,Math.abs(left.x-center.x)*w/2)
-  const ry=Math.max(touch?17:11,Math.abs(front.y-center.y)*h/2)
-  return ((pointer.x-center.x)*w/2/rx)**2+((pointer.y-center.y)*h/2/ry)**2<=1
+  const toPixels=(v:Vector3)=>new Vector2(v.x*w/2,v.y*h/2)
+  const cursor=new Vector2(pointer.x*w/2,pointer.y*h/2)
+  const rim=Array.from({length:16},(_,i)=>{
+    const angle=i*Math.PI/8
+    return toPixels(opening.clone().add(new Vector3(Math.cos(angle)*radius,0,Math.sin(angle)*radius)).project(camera))
+  })
+  let inside=false, closest=Infinity
+  for(let i=0;i<rim.length;i++){
+    const a=rim[i],b=rim[(i+1)%rim.length]
+    if((a.y>cursor.y)!==(b.y>cursor.y)&&cursor.x<(b.x-a.x)*(cursor.y-a.y)/(b.y-a.y)+a.x)inside=!inside
+    const edge=b.clone().sub(a),offset=cursor.clone().sub(a)
+    const t=MathUtils.clamp(offset.dot(edge)/Math.max(Number.EPSILON,edge.lengthSq()),0,1)
+    closest=Math.min(closest,offset.addScaledVector(edge,-t).lengthSq())
+  }
+  const tolerance=touch?20:11
+  return inside||closest<=tolerance*tolerance
 }
 
 type Lift={
   pointer:number|null,id:Paper,node:Object3D,parent:Object3D,rest:Vector3,rotation:Euler,
-  plane:Plane,offset:Vector3,goal:Vector3,point:Vector2,contact?:Object3D,
+  plane:Plane,offset:Vector3,goal:Vector3,point:Vector2,origin:Vector2,contact?:Object3D,
   drop?:{from:Vector3,start:number,rim?:Vector3,rotation:Euler}
 }
 
@@ -75,7 +86,7 @@ export function mountLitterDrag(desk:Desk,camera:Camera,canvas:HTMLCanvasElement
     item.point.copy(pointer)
     ray.setFromCamera(pointer,camera)
     if(ray.ray.intersectPlane(item.plane,motion)&&motion.distanceToSquared(camera.position)<32){
-      motion.add(item.offset)
+      motion.addScaledVector(item.offset,1-Math.min(1,item.point.distanceTo(item.origin)*7))
       item.goal.copy(item.parent.worldToLocal(motion))
     }
   }
@@ -89,22 +100,31 @@ export function mountLitterDrag(desk:Desk,camera:Camera,canvas:HTMLCanvasElement
     if(!ray.ray.intersectPlane(plane,motion))return false
     const offset=new Vector3(restWorld.x-motion.x,0,restWorld.z-motion.z)
     active={pointer,id,node,parent,rest,rotation:node.rotation.clone(),plane,offset,
-      point:ndc.clone(),goal:rest.clone().add(new Vector3(0,.105,0)),contact:node.getObjectByName('trash_contact')}
+      point:ndc.clone(),origin:ndc.clone(),goal:rest.clone().add(new Vector3(0,.105,0)),contact:node.getObjectByName('trash_contact')}
     move(ndc)
     last=performance.now()
     frame=requestAnimationFrame(tick)
     canvas.dataset.draggingLitter='true'
     return true
   }
+  function aimed(point:Vector2,touch:boolean){
+    if(!opening||typeof opening.userData.dropRadius!=='number')return false
+    const box=canvas.getBoundingClientRect?.()
+    return dropAtOpening(point,opening.getWorldPosition(new Vector3()),opening.userData.dropRadius,
+      box?.width??canvas.clientWidth,box?.height??canvas.clientHeight,camera,touch)
+  }
   function release(ndc?:Vector2,touch=false){
     const item=active
     if(!item||item.pointer===null)return
     const openingWorld=opening?.getWorldPosition(new Vector3())
-    const radius=opening?.userData.dropRadius
-    const point=touch&&ndc&&ndc.distanceToSquared(item.point)>.0144?item.point:ndc
-    const rim=point&&openingWorld&&typeof radius==='number'
-      &&dropAtOpening(point,openingWorld,radius,canvas.clientWidth,canvas.clientHeight,camera,touch)
-      ?item.parent.worldToLocal(openingWorld).add(new Vector3(0,.042,0)):undefined
+    const point=touch&&ndc&&ndc.distanceToSquared(item.origin)<.0025&&item.point.distanceToSquared(item.origin)>.0144?item.point:ndc
+    const carried=item.node.getWorldPosition(new Vector3()).project(camera)
+    // A visitor aims with the cursor or the visible paper. Bound the latter to
+    // the same approach so a fast move away from the bin still counts as a miss.
+    const follows=point&&point.distanceToSquared(new Vector2(carried.x,carried.y))<.0625
+    const aboveRim=point&&(aimed(point,touch)||follows&&aimed(new Vector2(carried.x,carried.y),touch))
+    const rim=aboveRim&&openingWorld
+      ?item.parent.worldToLocal(openingWorld).add(new Vector3(0,.055,0)):undefined
     item.pointer=null
     item.drop={from:item.node.position.clone(),start:performance.now(),rim,rotation:item.node.rotation.clone()}
     delete canvas.dataset.draggingLitter

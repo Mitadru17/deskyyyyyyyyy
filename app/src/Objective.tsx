@@ -3,24 +3,26 @@ import {lookup,type Id} from './catalog'
 import {objective,remaining,masks,papers,threshold,type Boot} from './state/boot'
 
 export const wipeNames=['Laptop','Main','Upper']
-export function Ticket({state,hint}:{state:Boot,hint:string}){
+export function Ticket({state,hint,live}:{state:Boot,hint:string,live:boolean}){
   const job=objective(state)
   const count=remaining(state)
+  const instruction=state.phase==='seat_ready'&&!live?'Use Sit down to continue.':job?.hint
   return <>
     <div className="sr" role="status" aria-live="polite" aria-atomic="true">
-      {job&&<>Boot {job.step} of 4. {job.title}. {job.hint} {state.phase==='cleaning'&&
+      {job&&<>{job.step>0&&<>Boot {job.step} of 4. </>}{job.title}. {instruction} {state.phase==='cleaning'&&
         <>{count.trash} papers and {count.dust} screens left.</>}</>}
+      {state.phase==='seating'&&'Taking a seat.'}
       {hint}
       {state.phase==='explore'&&(state.stamp?'Setup complete. Explore the desk.':'Explore the desk.')}
     </div>
     {job&&<aside className="ticket" aria-label="Current objective">
-      <div className="step">BOOT 0{job.step} / 04 <span>{[1,2,3,4].map(n=><i key={n} className={job.step>=n?'filled':''}/>)}</span></div>
+      <div className="step">{job.step===0?'ARRIVAL':<>BOOT 0{job.step} / 04 <span>{[1,2,3,4].map(n=><i key={n} className={job.step>=n?'filled':''}/>)}</span></>}</div>
       <h2>{job.title}</h2>
       {state.phase==='cleaning'?<div className="counts">
         <span id="bin"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 4H15 M5 3V1H11V3 M3 6L4 15H12L13 6 M7 7V13 M9 7V13"/></svg>
           {count.trash} paper{count.trash===1?'':'s'}</span>
         <span>{count.dust} screen{count.dust===1?'':'s'}</span>
-      </div>:<div className="instruction">{job.hint}</div>}
+      </div>:<div className="instruction">{instruction}</div>}
     </aside>}
     {hint&&<div className="hint" aria-hidden="true">{hint}</div>}
   </>
@@ -28,7 +30,7 @@ export function Ticket({state,hint}:{state:Boot,hint:string}){
 
 export function Markers({state,locate,position,live}:{state:Boot,locate:(id:Id)=>void,position:(id:Id)=>CSSProperties,live:boolean}){
   const job=objective(state)
-  if(!job)return null
+  if(!job||state.phase==='seat_ready')return null
   return <>
     {(['switch_room','switch_laptop','switch_monitors'] as const).map(id=>{
       const active=id===job.id

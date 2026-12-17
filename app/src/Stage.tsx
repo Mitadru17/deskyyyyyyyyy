@@ -1,9 +1,10 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch } from 'react'
-import { PCFShadowMap, SRGBColorSpace, NoToneMapping, Raycaster, Vector2, Vector3, Plane, PMREMGenerator } from 'three'
+import { PCFShadowMap, SRGBColorSpace, NoToneMapping, Raycaster, Vector2, Vector3, Plane, PerspectiveCamera, PMREMGenerator } from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { createScene } from './scene'
 import {useScreenCamera} from './scene/screenCamera'
+import {chairHit} from './scene/chairCamera'
 import type {Focus} from './state/screen'
 import {InspectionPass} from './scene/InspectionPass'
 import { pick, type Projection } from './view'
@@ -13,6 +14,7 @@ import { mountClockFace } from './scene/clockFace'
 import { mountDesktopTextures } from './scene/desktopCanvas'
 import { createOutdoors } from './scene/outdoors'
 import { mountLitterDrag } from './scene/litterDrag'
+import { createWipeCloth } from './scene/wipeCloth'
 import { weatherStore, type WeatherSnapshot } from './env/weatherProvider'
 import { audioEngine } from './audio/audioEngine'
 import type { Id } from './catalog'
@@ -35,11 +37,12 @@ type Props = {
   reduced:boolean
   project:(value:Projection)=>void
   choose:(id:Id|null)=>void
+  sit:()=>void
   hover:(id:Id|null)=>void
   fail:()=>void
 }
 
-function Model({screen,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen,balconyOpen,speakerPlaying,speakerVolume,weather,onVolumeSave,send,reduced,project,choose,hover,fail}:Props) {
+function Model({screen,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen,balconyOpen,speakerPlaying,speakerVolume,weather,onVolumeSave,send,reduced,project,choose,sit,hover,fail}:Props) {
   const [desk]=useState(createScene)
   const [lights]=useState(()=>lighting(desk))
   const [outdoors]=useState(()=>createOutdoors(desk))
@@ -78,6 +81,7 @@ function Model({screen,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen
       :{mode:'idle',display:null,shelves:false,poster:null,arrive:screen.arrive},
     reduced,
     state.phase==='cleaning',
+    state.phase==='seating'?'seating':['loading','blackout','blink','seat_ready'].includes(state.phase)?'standing':null,
   )
   const latest=useRef({state,choose,mood,brightness,roomLightOn,lampOn,rightCurtainOpen,balconyOpen,speakerPlaying,speakerVolume,weather})
   useLayoutEffect(()=>{
@@ -116,8 +120,11 @@ function Model({screen,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen
     const canvas=gl.domElement
     const ray=new Raycaster()
     const cleanup=mountLitterDrag(desk,camera,canvas,{invalidate,reduced,remove:id=>send({type:'REMOVE_TRASH',id})})
+    const cloth=createWipeCloth(scene)
     let drag:{pointer:number,id:Mask,last:UV}|undefined
     let pressed:number|undefined
+    let chairPressed=false
+    const onChair=(e:PointerEvent)=>camera instanceof PerspectiveCamera&&chairHit(desk.roomNodes.gamingChair,ray,camera,ndc(e))
     function ndc(e:PointerEvent){
       const b=canvas.getBoundingClientRect()
       return new Vector2(2*(e.clientX-b.left)/b.width-1,1-2*(e.clientY-b.top)/b.height)
@@ -152,6 +159,7 @@ function Model({screen,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen
     function down(e:PointerEvent){
       if(e.button!==0||!e.isPrimary||drag||cleanup.busy)return
       pressed=e.pointerId
+      chairPressed=latest.current.state.phase==='seat_ready'&&onChair(e)
       if(shelfInteractive||latest.current.state.phase!=='cleaning')return
       const point=ndc(e)
       const hit=read(e)
@@ -198,6 +206,9 @@ function Model({screen,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen
         if(e.pointerId!==drag.pointer)return
         const pos=uv(e,drag.id)
         if(pos){
+          const surface=desk.objects.get(drag.id)?.getObjectByName('dust_mask')
+          if(surface)cloth.move(surface,pos.x,pos.y,pos.x-drag.last.x,pos.y-drag.last.y)
+          invalidate()
           send({type:'WIPE_SURFACE',id:drag.id,cells:stroke(drag.last,pos,e.pointerType==='touch')})
           drag.last=pos
         }
@@ -206,7 +217,8 @@ function Model({screen,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen
     function cancel(){
       const id=drag?.pointer??cleanup.pointer
       cleanup.release()
-      drag=undefined;pressed=undefined
+      if(drag){cloth.hide();invalidate()}
+      drag=undefined;pressed=undefined;chairPressed=false
       if(id!==undefined&&canvas.hasPointerCapture(id))canvas.releasePointerCapture(id)
     }
     function leave(){hover(null)}
@@ -219,7 +231,9 @@ function Model({screen,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen
       if(!e.isPrimary||e.button!==0)return
       if(drag?.pointer===e.pointerId)move(e)
       else if(pressed===e.pointerId){
-        if(shelfInteractive){
+        if(latest.current.state.phase==='seat_ready'){
+          if(chairPressed&&onChair(e))sit()
+        }else if(shelfInteractive){
           const hit=shelfHit(e)
           if(hit==='speaker_power'){audioEngine.playSfx('knob');audioEngine.togglePlay()}
           else if(hit==='speaker_volume'){audioEngine.playSfx('knob');audioEngine.stepVolume();onVolumeSave(audioEngine.getSnapshot().volume)}
@@ -243,6 +257,7 @@ function Model({screen,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen
     return ()=>{
       cancel()
       cleanup.dispose()
+      cloth.dispose()
       canvas.removeEventListener('pointerdown',down)
       canvas.removeEventListener('pointermove',move)
       canvas.removeEventListener('pointerleave',leave)
@@ -253,7 +268,7 @@ function Model({screen,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen
       window.removeEventListener('blur',cancel)
       window.removeEventListener('keydown',key)
     }
-  },[gl,camera,desk,hover,screen.mode,shelfInteractive,onVolumeSave,send,state.phase,size.width,size.height,invalidate,reduced])
+  },[gl,scene,camera,desk,hover,screen.mode,shelfInteractive,onVolumeSave,send,sit,state.phase,size.width,size.height,invalidate,reduced])
   useEffect(()=>()=>{outdoors.dispose();lights.dispose();desk.dispose()},[desk,lights,outdoors])
   const inspection=screen.story??(screen.utility==='water_bottle'?'water_bottle':null)
   return <>

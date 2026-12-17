@@ -66,6 +66,10 @@ export function loadProductionModels(
             const mats = Array.isArray(node.material) ? node.material : [node.material]
             for (const m of mats) {
               if (m instanceof T.MeshStandardMaterial) {
+                // These open scan shells expose back faces when turned in the inspector.
+                if (m.name === 'PBR_Material' && (entry.id === 'gojo' || entry.id === 'cat_plush' || entry.id === 'headphones')) {
+                  m.side = T.DoubleSide
+                }
                 const n = m.name.toLowerCase()
                 if (n.includes('keys_green')) {
                   emissives.push({ role: 'laptop_keys', material: m, baseEmissive: m.emissive.clone(), baseIntensity: m.emissiveIntensity || 2.0 })

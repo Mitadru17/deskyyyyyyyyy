@@ -3,6 +3,7 @@ import { createKit, group, black,dark,trim,ink,pink,cyan,type Vec,type Kit } fro
 import { lookup,type Id,type Mode } from './catalog'
 import { dust, paint, poster, slate } from './textures'
 import { addProps, keys } from './props'
+import { addGamingChair } from './chair'
 import { addWasteBin } from './litter'
 import { addDrape } from './scene/curtain'
 
@@ -31,6 +32,7 @@ function room(k:Kit) {
   // Floor plane below desk
   const floorMat=new T.MeshStandardMaterial({color:'#1d1c27',roughness:.9,metalness:.02})
   box(env,[.2,-.76,0],[7.2,.04,3.4],floorMat).userData.roomExtent=true
+  const gamingChair=addGamingChair(k,env)
 
   const wash=haze(wall,[.07,.38,.002],1.81,1.5,'#273cff',.77)
   haze(wall,[.85,.33,.003],1.2,1.43,'#ff885a',.32)
@@ -38,7 +40,7 @@ function room(k:Kit) {
   // Left Balcony glimpse (x = -1.18 .. -0.86 behind left_curtain; non-interactive props)
   const balc=group(wall,'balcony_exterior',[-1.02,.45,-.24])
   balc.userData.decoration=true
-  const balcSky=graphic(balc,[0,.15,-.18],.72,1.3,paint(256,384,c=>{
+  const balcSky=graphic(balc,[0,.15,-.67],1.42,1.6,paint(256,384,c=>{
     const g=c.createLinearGradient(0,0,0,384)
     g.addColorStop(0,'#24355e');g.addColorStop(.65,'#475a82');g.addColorStop(1,'#847892')
     c.fillStyle=g;c.fillRect(0,0,256,384)
@@ -46,41 +48,49 @@ function room(k:Kit) {
     c.fillStyle='#ffe29c';for(let i=0;i<14;i++)c.fillRect(24+(i*37)%200,230+(i*29)%110,7,10)
   }))
   balcSky.userData.roomExtent=true
-  const balMetal=new T.MeshStandardMaterial({ color:'#4b515b', roughness:.55, metalness:.33 })
-  const stucco=new T.MeshStandardMaterial({ color:'#77716b', roughness:.93 })
-  const granite=new T.MeshStandardMaterial({ color:'#514b49', roughness:.83 })
-  const redOxide=new T.MeshStandardMaterial({ color:'#765b50', roughness:.90 })
+  const balMetal=new T.MeshStandardMaterial({ color:'#45474b', roughness:.60, metalness:.28 })
+  const stucco=new T.MeshStandardMaterial({ color:'#b3a99b', roughness:.89 })
+  const stone=new T.MeshStandardMaterial({ color:'#635a50', roughness:.82 })
+  const teak=new T.MeshStandardMaterial({ color:'#866247', roughness:.67 })
   const ashGlaze=new T.MeshStandardMaterial({ color:'#777886', roughness:.31, metalness:.12 })
-  // A recessed opening with a real threshold and a deeper cantilevered slab.
-  box(balc,[-.184,.011,.14],[.062,.84,.21],stucco,.003).userData.roomExtent=true
-  box(balc,[.151,.011,.14],[.018,.84,.21],stucco,.003).userData.roomExtent=true
-  box(balc,[-.012,.398,.107],[.35,.054,.32],stucco,.003).userData.roomExtent=true
-  box(balc,[-.010,-.324,.17],[.342,.031,.145],granite,.003).userData.roomExtent=true
-  box(balc,[-.014,-.355,.036],[.410,.048,.34],stucco,.003).userData.roomExtent=true
-  box(balc,[-.014,-.324,.017],[.380,.02,.284],granite,.002)
-  for(let row=0;row<2;row++) for(let col=0;col<3;col++){
-    box(balc,[-.014+(col-1)*.125,-.310,-.054+row*.135],[.122,.011,.132],redOxide)
+  // House of Voids-inspired deep verandah: masonry reveal, shaded soffit, stone slab.
+  const ext=(x:number,y:number,z:number,w:number,h:number,d:number,mat:T.Material,r=0)=>{
+    const mesh=box(balc,[x,y,z],[w,h,d],mat,r);mesh.userData.roomExtent=true;return mesh
   }
-  // Steel railing mounts to the outer edge of the slab rather than blocking the doorway.
-  const railZ=-.102
-  box(balc,[0,.004,railZ],[.408,.022,.024],balMetal,.003).userData.roomExtent=true
-  box(balc,[0,-.263,railZ],[.40,.011,.013],balMetal,.002)
-  for(const rx of [-.19,-.144,-.096,-.048,0,.048,.096,.144,.19]){
-    const end=Math.abs(rx)>.18
-    box(balc,[rx,-.152,railZ],[end?.016:.006,.30,end?.018:.009],balMetal,.001).userData.roomExtent=true
-    if(end)box(balc,[rx,-.299,railZ],[.027,.007,.030],balMetal,.002)
+  ext(-.177,.018,-.115,.058,.79,.70,stucco,.003)
+  ext(.169,.018,.13,.043,.79,.22,stucco,.003)
+  ext(-.014,.410,-.10,.396,.058,.69,stucco,.003)
+  ext(-.026,.374,-.13,.34,.013,.61,teak)
+  for(let n=0;n<8;n++)ext(-.178+n*.043,.367,-.13,.0014,.002,.61,stone)
+  ext(-.012,-.322,.168,.335,.026,.135,stone,.002)
+  ext(-.019,-.350,-.09,.413,.056,.65,stucco,.003)
+  ext(-.019,-.310,-.09,.384,.022,.62,stone,.002)
+  for(let n=0;n<4;n++)ext(-.019,-.298,.14-n*.147,.381,.001,.002,teak)
+  ext(-.019,-.297,-.415,.40,.017,.021,stone,.002)
+  // Railing at the far edge, with a low rendered upstand so it reads as a real balcony.
+  const railZ=-.389
+  ext(-.011,-.260,railZ,.392,.086,.046,stucco,.004)
+  ext(-.011,-.212,railZ,.396,.013,.055,stone,.002)
+  ext(-.011,.045,railZ,.392,.017,.023,balMetal,.002)
+  for(const x of [-.188,-.144,-.10,-.056,-.012,.032,.076,.12,.164]){
+    const thick=Math.abs(x+.012)>.172?.010:.0055
+    ext(x,-.084,railZ,thick,.250,thick,balMetal)
+  }
+  // Slim side louvres at the far end preserve a framed view rather than enclosing it.
+  for(let i=0;i<4;i++){
+    ext(.165,.114,-.30+i*.041,.015,.31,.020,teak,.002)
   }
   // Non-interactive pedestal table, ceramic ashtray and closed pack.
-  cyl(balc,[.04,-.178,.081],.079,.014,'#5f4640',32).userData.roomExtent=true
-  cyl(balc,[.04,-.241,.081],.009,.125,'#414958',16).userData.roomExtent=true
-  cyl(balc,[.04,-.300,.081],.055,.010,'#414958',24)
-  cyl(balc,[.015,-.166,.098],.018,.006,'#777886',24).userData.roomExtent=true
+  cyl(balc,[.065,-.173,-.102],.079,.014,'#5f4640',32).userData.roomExtent=true
+  cyl(balc,[.065,-.236,-.102],.009,.125,'#414958',16).userData.roomExtent=true
+  cyl(balc,[.065,-.295,-.102],.055,.010,'#414958',24)
+  cyl(balc,[.035,-.161,-.082],.018,.006,'#777886',24).userData.roomExtent=true
   const rim=new T.Mesh(new T.TorusGeometry(.015,.0024,8,28),ashGlaze)
-  rim.rotation.x=-Math.PI/2;rim.position.set(.015,-.162,.098)
+  rim.rotation.x=-Math.PI/2;rim.position.set(.035,-.157,-.082)
   rim.userData.decoration=true;balc.add(rim)
-  const pack=box(balc,[.075,-.167,.082],[.026,.008,.017],'#cbc4b6',.001)
+  const pack=box(balc,[.100,-.162,-.098],[.026,.008,.017],'#cbc4b6',.001)
   pack.rotation.y=-.21;pack.userData.roomExtent=true
-  box(balc,[.078,-.1625,.083],[.009,.001,.015],'#815151',.0002).rotation.y=-.21
+  box(balc,[.103,-.1575,-.097],[.009,.001,.015],'#815151',.0002).rotation.y=-.21
 
   // Left curtain (toggles balcony reveal + title sync)
   const leftCurtain=object('left_curtain',wall,[-.98,.47,.054],[0,.02,.025])
@@ -94,7 +104,7 @@ function room(k:Kit) {
 
   // Far-left decorative drape extending left of balcony reveal
   for(let i=0;i<8;i++){
-    const ext=box(wall,[-1.24-i*.055,.52,.022],[.065,2.2,.052],i%2?curtA:curtB,.018)
+    const ext=box(wall,[-1.28-i*.055,.52,.010],[.065,2.2,.052],i%2?curtA:curtB,.018)
     ext.userData.decoration=true
     ext.userData.roomExtent=true
   }
@@ -163,7 +173,8 @@ function room(k:Kit) {
   plantL.traverse(c=>{if(c!==plantL)c.userData.proxyVisual=true})
 
   // Slim black floor lamp + large indoor plant in right wing
-  const lamp=object('floor_lamp',env,[1.46,0,-.26],[0,.54,.08])
+  // Keep the lamp shade ahead of the right curtain's entire travel envelope.
+  const lamp=object('floor_lamp',env,[1.46,0,-.12],[0,.54,.08])
   const lampPole=cyl(lamp,[0,-.09,0],.014,1.32,black,14)
   lampPole.userData.roomExtent=true
   lampPole.userData.proxyVisual=true
@@ -176,7 +187,7 @@ function room(k:Kit) {
   shade.material=shadeMat
   shade.userData.proxyVisual=true
   const lampLight=new T.PointLight('#ffbf78',0,1.9,1.8)
-  lampLight.position.set(1.46,.52,-.22)
+  lampLight.position.set(1.46,.52,-.08)
   root.add(lampLight)
   const winSpill=new T.PointLight('#7fa4ff',.38,1.6,1.8)
   winSpill.position.set(1.72,.50,-.24)
@@ -192,6 +203,20 @@ function room(k:Kit) {
   ],'#2d303d',.11,.24,'#255c3c')
   bigPlant.traverse(c=>{if(c!==bigPlant)c.userData.proxyVisual=true})
   const wasteBin=addWasteBin(k,env)
+  const bucket=group(env,'cleaning_bucket',[1.79,-.74,.086])
+  bucket.userData.decoration=true
+  const blueBucket=new T.MeshStandardMaterial({color:'#53777c',roughness:.58})
+  const lining=new T.MeshStandardMaterial({color:'#323f43',roughness:.73})
+  const hardware=new T.MeshStandardMaterial({color:'#909497',roughness:.49,metalness:.55})
+  const bucketProfile=(profile:[number,number][],material:T.Material)=>k.mesh(bucket,
+    new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),36),[0,0,0],material)
+  k.contact(bucket,0,0,.23,.23)
+  bucketProfile([[0,.004],[.069,.004],[.073,.010],[.090,.132],[.096,.144],[.096,.150],[.089,.152]],blueBucket).name='tapered blue cleaning bucket'
+  bucketProfile([[.089,.152],[.087,.142],[.067,.025],[.062,.019],[0,.019]],lining).name='recessed open bucket'
+  const bail=new T.Mesh(new T.TorusGeometry(.093,.0025,7,32,Math.PI),hardware)
+  bail.position.y=.136;bail.rotation.x=.28;bail.name='raised wire bucket handle';bucket.add(bail)
+  for(const x of [-.093,.093])box(bucket,[x,.135,0],[.011,.017,.017],blueBucket,.003)
+
 
   // Desk (slightly widened 1.94 -> 2.14m so water bottle beside Monster & tablet right fit with breathing room)
   const desk=group(env,'desk',[0,0,0])
@@ -203,6 +228,12 @@ function room(k:Kit) {
   const padMat=new T.MeshStandardMaterial({color:'#1d2030',roughness:.90,metalness:.02})
   box(mat,[0,-.002,.063],[1.98,.004,.69],padMat,.002)
   box(mat,[0,0,.401],[1.96,.0004,.0014],trim)
+  const foldedCloth=group(mat,'folded_microfiber',[.86,.008,.336])
+  foldedCloth.userData.decoration=true;foldedCloth.rotation.y=-.14
+  box(foldedCloth,[0,0,0],[.129,.010,.086],'#43666d',.004)
+  box(foldedCloth,[.002,.007,-.003],[.123,.007,.081],'#5b8187',.003)
+  box(foldedCloth,[.002,.011,.034],[.112,.001,.0025],'#76999d')
+
   const bounce=haze(mat,[.03,.00015,-.08],1.58,.55,'#143bdd',.35,true)
   cord(desk,[[.053,.24,-.28],[.008,.083,-.31],[.24,.008,-.303],[.53,.008,-.36],[.734,.006,-.444],[.84,-.29,-.456]],.003,ink)
   cord(desk,[[-.218,.016,-.151],[-.146,.009,-.173],[-.076,.008,-.226],[-.092,.008,-.44],[-.1,-.13,-.457]],.003,ink)
@@ -212,9 +243,15 @@ function room(k:Kit) {
   prints.forEach(([id,x,y,w,tilt],index)=>{
     const frame=object(id,wall,[x,y,.01],[0,0,.01])
     frame.rotation.z=tilt
-    box(frame,[0,0,-.002],[w+.011,w*1.3+.011,.016],ink)
-    graphic(frame,[0,0,.0062],w,w*1.3,poster(index+1))
-    box(frame,[0,w*.65,.007],[.067,.019,.001],'#c3b294').rotation.z=.08
+    const h=w*1.3, margin=.004
+    box(frame,[0,0,-.002],[w+.012,h+.012,.014],'#171621',.002)
+    box(frame,[0,0,.005],[w+margin,h+margin,.002],'#b1a998',.0008)
+    graphic(frame,[0,0,.0063],w,h,poster(index+1)).name='poster_print'
+    for(const tx of [-1,1]){
+      const tape=box(frame,[tx*w*.35,h*.48,.007],[.024,.012,.0007],'#c3b294')
+      tape.rotation.z=-tx*.2
+      tape.castShadow=false
+    }
   })
   const hemi=new T.HemisphereLight('#dfe3ff','#9091c2',1.5)
   root.add(hemi)
@@ -237,7 +274,7 @@ function room(k:Kit) {
   light('#ff8d66',.6,[.93,.5,.12],1.18)
   return {
     wall,desk,mat,shelfUpper,shelfLower,leftPanels,rcLeft,rcRight,shapeLeft,shapeRightLeft,shapeRightRight,shadeMat,lampLight,
-    win,winSky,balc,balcSky,sillPot,plantU,plantL,bigPlant,wasteBin,
+    win,winSky,balc,balcSky,sillPot,plantU,plantL,bigPlant,wasteBin,gamingChair,
     light:{key,hemi,wash,bounce,stack,notebook,lampLight,winSpill},
   }
 }
@@ -264,7 +301,11 @@ function workstations(k:Kit,env:ReturnType<typeof room>) {
       graphic(layer,[0,0,0],w,h,dust(),true).name='dust_mask'
       k.masks.push(layer)
     }
-    box(panel,[w*.46,-h/2-.004,0],[.006,.0015,.001],cyan,0,'lit')
+    if(id==='monitor'||id==='upper_monitor'){
+      const chin=h/2+(id==='monitor'?.010:.007)
+      // Slender satin inset remains outside the actual panel and hit surface.
+      box(panel,[0,-chin,.00155],[w*.91,.00115,.00065],'#414452',.0003).castShadow=false
+    }else box(panel,[w*.46,-h/2-.004,0],[.006,.0015,.001],cyan,0,'lit')
   }
   function power(id:'switch_room'|'switch_laptop'|'switch_monitors',parent:T.Group,pos:Vec,tilt:number,r:number){
     const p=object(id,parent,pos,[0,0,.007])

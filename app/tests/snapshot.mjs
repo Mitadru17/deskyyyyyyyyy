@@ -10,6 +10,7 @@ try{
   page.on('pageerror',console.error)
   page.on('console',m=>{if(m.type()==='error')console.error(m.text())})
   await page.goto(server.resolvedUrls.local[0])
+  await page.getByRole('button',{name:'Sit down',exact:true}).click()
   await page.waitForSelector('main.live[data-phase=dark]',{timeout:12000})
   async function capture(name){
     await page.mouse.move(0,0)

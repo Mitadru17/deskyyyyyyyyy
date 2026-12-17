@@ -74,6 +74,7 @@ function App(){
   const fail=useCallback(()=>{setWebgl(false);hover(null)},[])
   const ready=webgl?!!points.laptop:staticReady
   const {state,send,reduced,motion,saved,reset,setLighting,setRgbIntensity,toggleRoomLight,setRoomLightOn,toggleLamp,toggleRightCurtain,toggleBalcony,setMusicVolume,toggleSfxMuted}=useBoot(ready)
+  const sit=useCallback(()=>send({type:'SEAT_DOWN'}),[send])
   const audio=useSyncExternalStore(audioEngine.subscribe,audioEngine.getSnapshot)
   const weather=useSyncExternalStore(weatherStore.subscribe,weatherStore.getSnapshot)
   useEffect(()=>{weatherStore.start();return ()=>weatherStore.stop()},[])
@@ -245,7 +246,7 @@ function App(){
           brightness={saved.preferences.rgbIntensity} roomLightOn={saved.preferences.roomLightOn} lampOn={saved.preferences.lampOn}
           rightCurtainOpen={saved.preferences.rightCurtainOpen} balconyOpen={saved.preferences.balconyOpen}
           speakerPlaying={audio.actualPlaying} speakerVolume={audio.volume} weather={weather} onVolumeSave={setMusicVolume}
-          reduced={reduced} send={send} project={setPoints} choose={locate} hover={hover} fail={fail}/>
+          reduced={reduced} send={send} project={setPoints} choose={locate} sit={sit} hover={hover} fail={fail}/>
       </Suspense></Recovery>:<div className={'still-image'+(broken?' schematic':'')}>
         {!broken&&<img className="fallback" src={'/'+image+'.png'} onLoad={()=>setStaticReady(true)}
           onError={()=>{setBroken(true);setStaticReady(true)}} alt="Laptop to the left, stacked monitors in the middle and tablet at the front"/>}
@@ -259,6 +260,8 @@ function App(){
         {selected&&<span className="pin shown current" style={position(selected)}>{lookup(selected).number}</span>}
       </div>}
       {webgl&&markers}
+      {webgl&&phase==='seat_ready'&&points.chair&&<span className="seat-cue" data-chair-point aria-hidden="true"
+        style={{left:points.chair.x,top:points.chair.y}}>Sit here</span>}
       {webgl&&cleaning&&points.waste_bin&&<span className="waste-cue" data-waste-opening
         style={{left:points.waste_bin.x,top:points.waste_bin.y}} aria-hidden="true">BIN</span>}
       {webgl&&explore&&visible.map(({id,label,number})=>{
@@ -273,11 +276,11 @@ function App(){
           {number}</button>
       })}
     </section>
-    <Ticket state={state} hint={hint}/>
+    <Ticket state={state} hint={hint} live={webgl}/>
     {phase==='loading'&&<div className="loading" role="status">LOADING THE DESK…</div>}
     {(phase==='blackout'||phase==='blink')&&<div className="lids" aria-hidden="true"/>}
     {job&&<div className="actions">
-      {cleaning?<>
+      {phase==='seat_ready'?<button type="button" className="alternate sit-down" data-next="true" onClick={sit}>Sit down</button>:cleaning?<>
         <strong>{webgl?'Drag litter into the bin. Wipe all three screens.':'Tap × to toss. Choose a screen to wipe.'}</strong>
         <div className="wipes">
           {masks.map((id,n)=>{
@@ -328,7 +331,7 @@ function App(){
       <button onClick={()=>setHydrationToast(false)} style={{background:'#62eaff',color:'#11141a',padding:'0 10px',minHeight:36}}>Dismiss</button>
     </div>}
     {screen.shelvesOpen&&screen.mode==='focused'&&!screen.story&&!screen.utility&&<ShelfBar onPick={locate} onExit={screen.exit} onVolumeSave={setMusicVolume}/>}
-    {screen.posterFocus&&screen.mode==='focused'&&<PosterBar posterId={screen.posterFocus} exit={screen.exit}/>}
+    {screen.posterFocus&&screen.mode==='focused'&&<PosterBar posterId={screen.posterFocus} exit={screen.exit} fallback={!webgl}/>}
     {screen.story&&<Inspector id={screen.story} focus={screen} reduced={reduced} live={webgl}/>}
     {screen.display&&<DesktopScreen display={screen.display} mode={screen.mode} rect={screen.rect} exit={screen.exit} reduced={reduced}/>}
     {screen.utility&&<UtilityPanel utility={screen.utility} bottleLive={webgl&&screen.utility==='water_bottle'} lighting={saved.preferences.lighting} brightness={saved.preferences.rgbIntensity}

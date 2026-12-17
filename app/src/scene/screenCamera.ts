@@ -4,6 +4,10 @@ import {PerspectiveCamera,Vector3,MathUtils} from 'three'
 import type {Desk} from '../scene'
 import {fit,type Projection} from '../view'
 import type {CameraLink,DisplayId,PosterId} from '../state/screen'
+import {SEATING_MS} from '../state/boot'
+import {chairCameraPath} from './chairCamera'
+
+export type ChairMode='standing'|'seating'|null
 
 const DISTANCES:Record<DisplayId,number>={
   monitor:.56,
@@ -44,13 +48,18 @@ export function posterCameraPath(camera:PerspectiveCamera,desk:Desk,w:number,h:n
   const points=fit(camera,desk,w,h)
   const start=camera.clone()
   const frame=desk.objects.get(posterId)!
-  const centre=frame.getWorldPosition(new Vector3()).add(new Vector3(0,0,.008))
+  const print=frame.getObjectByName('poster_print')!
+  const centre=print.getWorldPosition(new Vector3())
+  const {x:width,y:height}=print.getWorldScale(new Vector3())
+  const [x,y]=[Math.abs(Math.cos(frame.rotation.z)),Math.abs(Math.sin(frame.rotation.z))]
+  const framedWidth=(width+.012)*x+(height+.012)*y
+  const framedHeight=(height+.012)*x+(width+.012)*y
   const end=start.clone()
   const distance=.40
   end.position.copy(centre).add(new Vector3(0,0,distance))
   end.up.set(0,1,0)
   end.lookAt(centre)
-  const scale=Math.min(.72*w/.165,.72*h/.215)
+  const scale=Math.min(.76*w/framedWidth,.61*h/framedHeight)
   end.fov=MathUtils.radToDeg(2*Math.atan(h/(2*distance*scale)))
   const offset=start.view!
   return {
@@ -107,15 +116,26 @@ export function cameraPath(camera:PerspectiveCamera,desk:Desk,w:number,h:number,
   }
 }
 
-export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,display,shelves,poster,arrive}:CameraLink,reduced:boolean,cleaning=false){
+export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,display,shelves,poster,arrive}:CameraLink,reduced:boolean,cleaning=false,chairMode:ChairMode=null){
   const {camera,size,invalidate}=useThree()
   const targetKey=shelves?'__shelves__':poster?poster:(display??'monitor')
   const path=useRef<ReturnType<typeof cameraPath>|ReturnType<typeof shelvesCameraPath>|ReturnType<typeof posterCameraPath>|null>(null)
   const prevKey=useRef<string>(targetKey)
   const travel=useRef({progress:0,time:0,running:false})
+  const intro=useRef<{mode:'standing'|'seating',start:number,path:ReturnType<typeof chairCameraPath>}|null>(null)
 
   useLayoutEffect(()=>{
     if(!(camera instanceof PerspectiveCamera)||!size.width||!size.height)return
+    if(chairMode){
+      const current=chairCameraPath(camera,desk,size.width,size.height)
+      const start=intro.current?.mode===chairMode?intro.current.start:performance.now()
+      intro.current={mode:chairMode,start,path:current};path.current=null
+      current.apply(chairMode==='seating'?(reduced?1:Math.min(1,(performance.now()-start)/SEATING_MS)):0)
+      invalidate()
+      const frame=requestAnimationFrame(()=>project(current.points))
+      return ()=>cancelAnimationFrame(frame)
+    }
+    intro.current=null;desk.roomNodes.gamingChair.visible=false
     if(prevKey.current!==targetKey){
       travel.current.progress=0
       prevKey.current=targetKey
@@ -130,7 +150,7 @@ export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,dis
     invalidate()
     let frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(()=>project(current.points))})
     return ()=>cancelAnimationFrame(frame)
-  },[camera,desk,project,size.width,size.height,targetKey,shelves,poster,display,invalidate,cleaning])
+  },[camera,desk,project,size.width,size.height,targetKey,shelves,poster,display,invalidate,cleaning,chairMode,reduced])
 
   useLayoutEffect(()=>{
     const current=path.current
@@ -148,6 +168,14 @@ export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,dis
   },[mode,targetKey,shelves,arrive,size.width,size.height,reduced,invalidate])
 
   useFrame(()=>{
+    if(intro.current){
+      if(intro.current.mode==='seating'){
+        const p=reduced?1:Math.min(1,(performance.now()-intro.current.start)/SEATING_MS)
+        intro.current.path.apply(p)
+        if(p<1)invalidate()
+      }
+      return
+    }
     const step=travel.current
     const current=path.current
     if(!step.running||!current)return

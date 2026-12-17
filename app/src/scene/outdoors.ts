@@ -104,6 +104,7 @@ function drawBalconyCanvas(canvas: HTMLCanvasElement, snap: WeatherSnapshot) {
 function createVista(parent: T.Group, balcony: boolean) {
   const root = new T.Group()
   root.userData.decoration = true
+  if (balcony) { root.position.set(0,0,-.456); root.scale.x=1.36 }
   root.name = balcony ? 'balcony_depth_layers' : 'window_residential_depth_layers'
   parent.add(root)
   const walls = new T.MeshBasicMaterial()
@@ -207,28 +208,37 @@ function createRainField(width: number, height: number, count: number, zLocal: n
 }
 
 function createBirdMesh() {
-  const g = new T.Group()
-  g.userData.decoration = true
-  g.userData.roomExtent = true
-  const body = new T.Mesh(
-    new T.SphereGeometry(0.014, 10, 8),
-    new T.MeshStandardMaterial({ color: '#242530', roughness: 0.75 }),
-  )
-  body.scale.set(1.3, 0.9, 0.9)
-  const beak = new T.Mesh(
-    new T.ConeGeometry(0.004, 0.012, 6),
-    new T.MeshStandardMaterial({ color: '#f2b84b', roughness: 0.6 }),
-  )
-  beak.rotation.z = -Math.PI / 2
-  beak.position.set(0.02, 0.002, 0)
-  const wing = new T.Mesh(
-    new T.BoxGeometry(0.016, 0.003, 0.026),
-    new T.MeshStandardMaterial({ color: '#323445', roughness: 0.8 }),
-  )
-  wing.position.set(-0.002, 0.006, 0)
-  g.add(body, beak, wing)
-  g.visible = false
-  return g
+  const root = new T.Group()
+  root.name = 'window_rock_dove'
+  root.userData.decoration = true
+  const slate = new T.MeshStandardMaterial({ color:'#546274', roughness:.84 })
+  const head = new T.MeshStandardMaterial({ color:'#354e5e', roughness:.78 })
+  const ink = new T.MeshStandardMaterial({ color:'#1f2834', roughness:.85 })
+  const feet = new T.MeshStandardMaterial({ color:'#865959', roughness:.85 })
+  const bodyGeo = new T.SphereGeometry(1,12,8)
+  function ellipsoid(material:T.Material, x:number,y:number,z:number, sx:number,sy:number,sz:number) {
+    const mesh = new T.Mesh(bodyGeo,material)
+    mesh.position.set(x,y,z); mesh.scale.set(sx,sy,sz); root.add(mesh); return mesh
+  }
+  ellipsoid(slate,-.004,.017,0,.021,.011,.012)
+  const neck = ellipsoid(head,.011,.025,0,.009,.012,.008); neck.rotation.z=-.48
+  const crown = ellipsoid(head,.018,.034,0,.0075,.007,.0075)
+  ellipsoid(ink,-.024,.015,0,.013,.004,.006).rotation.z=.17
+  const beak=new T.Mesh(new T.ConeGeometry(.0026,.007,8),ink)
+  beak.position.set(.027,.033,0); beak.rotation.z=-Math.PI/2; root.add(beak)
+  for(const side of [-1,1]){
+    ellipsoid(ink,.021,.036,side*.006,.0015,.0015,.0015)
+    ellipsoid(feet,.002,.005,side*.005,.0012,.006,.0013)
+    ellipsoid(feet,.004,.001,side*.005,.004,.001,.0017)
+  }
+  const wings = [-1,1].map(side=>{
+    const pivot = new T.Group(); pivot.position.set(.003,.018,side*.0075); root.add(pivot)
+    const wing = new T.Mesh(bodyGeo,ink)
+    wing.scale.set(.019,.004,.012); wing.position.set(-.006,0,side*.006)
+    pivot.add(wing); return pivot
+  })
+  root.visible=false
+  return {root,crown,wings,dispose(){bodyGeo.dispose();beak.geometry.dispose();for(const mat of [slate,head,ink,feet])mat.dispose()}}
 }
 
 export function createOutdoors(desk: Desk) {
@@ -243,8 +253,8 @@ export function createOutdoors(desk: Desk) {
   const balcRain = createRainField(0.32, 0.74, 28, -0.04)
   balc.add(balcRain.lines)
 
-  const winBird = createBirdMesh()
-  winBird.position.set(-0.12, -0.37, -0.05)
+  const bird = createBirdMesh()
+  const winBird = bird.root
   win.add(winBird)
 
   let lastKey = ''
@@ -319,20 +329,20 @@ export function createOutdoors(desk: Desk) {
       plantL.rotation.z = 0
     }
 
-    // Occasional restrained bird perch when clear/cloudy & daytime
-    if (!rainy && animateWeather && opts.rightOpen && snap.dayPhase !== 'night') {
-      birdClock += dt
-      const cycle = birdClock % 28
-      if (cycle < 4.5) {
-        winBird.visible = true
-        const u = Math.sin((cycle / 4.5) * Math.PI)
-        winBird.position.set(-0.10, -0.375 + u * 0.025, -0.05)
-        winBird.rotation.y = Math.sin(cycle * 2.1) * 0.35
-      } else {
-        winBird.visible = false
-      }
-    } else {
-      winBird.visible = false
+    // It is already perched on first reveal, and roosts instead of flying after dark.
+    const birdWeather = !rainy && !opts.hidden && opts.rightOpen
+    const roosting = opts.reduced || snap.dayPhase === 'night'
+    if (birdWeather && animateWeather && !roosting) birdClock += dt
+    const cycle = (birdClock+1.0) % 27
+    winBird.visible = birdWeather && (roosting || cycle < 8.2)
+    if (winBird.visible) {
+      const enter = roosting ? 1 : T.MathUtils.smoothstep(cycle,0,.95)
+      const leave = roosting ? 0 : T.MathUtils.smoothstep(cycle,6.7,8.2)
+      const flight = Math.max(1-enter,leave)
+      winBird.position.set(-.135-(1-enter)*.145+leave*.37,-.389+flight*.090,-.024-flight*.035)
+      winBird.rotation.y = -.28 + (roosting ? 0 : Math.sin(cycle*1.2)*.10)
+      bird.crown.rotation.z = roosting ? 0 : Math.sin(cycle*2.1)*.09
+      bird.wings.forEach((wing,i)=>{wing.rotation.x=(i===0?-1:1)*flight*(.23+.45*Math.sin(cycle*27))})
     }
 
     const pal = skyPalette(snap.dayPhase, snap.condition)
@@ -349,9 +359,8 @@ export function createOutdoors(desk: Desk) {
       winVista.dispose(); balcVista.dispose()
       winRain.geo.dispose(); winRain.mat.dispose()
       balcRain.geo.dispose(); balcRain.mat.dispose()
-      winBird.traverse(n => {
-        if (n instanceof T.Mesh) { n.geometry.dispose(); (n.material as T.Material).dispose() }
-      })
+      win.remove(winBird)
+      bird.dispose()
     },
   }
 }

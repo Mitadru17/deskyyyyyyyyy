@@ -18,3 +18,9 @@
 @media(hover:hover){
   .poster-back:hover{background:#e7ff38}
 }
+.poster-preview{
+  position:fixed;inset:50% auto auto 50%;transform:translate(-50%,-50%);
+  width:min(78vw,43svh);height:auto;border:5px solid #171621;
+  box-shadow:0 0 0 200vmax #12121be8,0 8px 18px #090b16cc;
+  z-index:-1
+}

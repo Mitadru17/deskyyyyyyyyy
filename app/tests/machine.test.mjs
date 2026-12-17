@@ -5,7 +5,9 @@ import {initial,boot,power,remaining,threshold,papers,masks,stroke,timeline,wipe
 const step=(s,type,data={})=>boot(s,{type,...data})
 const finish=s=>step(s,timeline(s)[0],{token:s.token})
 const ready=step(initial(),'CORE_READY',{completed:false})
-const dark=finish(finish(ready))
+const standing=finish(finish(ready))
+const seating=step(standing,'SEAT_DOWN')
+const dark=finish(seating)
 const room=step(dark,'ROOM_ON')
 const clear=papers.reduce((s,id)=>step(s,'REMOVE_TRASH',{id}),room)
 const clean=masks.reduce((s,id)=>boot(s,wipe(id)),clear)
@@ -13,23 +15,23 @@ const starting=step(clean,'LAPTOP_ON')
 const bank=step(finish(starting),'BANK_ON')
 
 test('Ordered switches and boot timers. No early power, repeated events or stale callbacks',()=>{
-  const states=[initial(),ready,finish(ready),dark,room,clean,starting,finish(starting),bank,finish(bank),finish(finish(bank)),finish(finish(finish(bank)))]
-  assert.deepEqual(states.map(s=>s.phase),['loading','blackout','blink','dark','cleaning','laptop_ready','laptop_booting','monitors_ready','monitors_booting','monitors_booting','monitors_booting','explore'])
-  assert.deepEqual(states.map(s=>s.bank),[0,0,0,0,0,0,0,0,1,2,3,3])
+  const states=[initial(),ready,finish(ready),standing,seating,dark,room,clean,starting,finish(starting),bank,finish(bank),finish(finish(bank)),finish(finish(finish(bank)))]
+  assert.deepEqual(states.map(s=>s.phase),['loading','blackout','blink','seat_ready','seating','dark','cleaning','laptop_ready','laptop_booting','monitors_ready','monitors_booting','monitors_booting','monitors_booting','explore'])
+  assert.deepEqual(states.map(s=>s.bank),[0,0,0,0,0,0,0,0,0,0,1,2,3,3])
   for(const [i,s] of states.entries()){
-    assert.equal(power(s).room,i>=4)
-    assert.equal(power(s).laptop,i>=6)
-    assert.equal(power(s).monitor,i>=8)
-    assert.equal(power(s).upper_monitor,i>=9)
-    assert.equal(power(s).tablet,i>=10)
-    for(const [name,valid] of Object.entries({ROOM_ON:3,LAPTOP_ON:5,BANK_ON:7,REPLAY_SETUP:11,SKIP_SETUP:0})){
-      if(name==='SKIP_SETUP'?i===0||i===11:i!==valid)assert.equal(step(s,name),s)
+    assert.equal(power(s).room,i>=6)
+    assert.equal(power(s).laptop,i>=8)
+    assert.equal(power(s).monitor,i>=10)
+    assert.equal(power(s).upper_monitor,i>=11)
+    assert.equal(power(s).tablet,i>=12)
+    for(const [name,valid] of Object.entries({SEAT_DOWN:3,ROOM_ON:5,LAPTOP_ON:7,BANK_ON:9,REPLAY_SETUP:13,SKIP_SETUP:0})){
+      if(name==='SKIP_SETUP'?i===0||i===13:i!==valid)assert.equal(step(s,name),s)
     }
-    for(const type of ['BLACKOUT_DONE','INTRO_DONE','LAPTOP_BOOT_DONE','UPPER_ON','TABLET_ON','BANK_BOOT_DONE','STAMP_DONE']){
+    for(const type of ['BLACKOUT_DONE','INTRO_DONE','SEAT_DONE','LAPTOP_BOOT_DONE','UPPER_ON','TABLET_ON','BANK_BOOT_DONE','STAMP_DONE']){
       assert.equal(step(s,type,{token:s.token-1}),s)
       if(type!==timeline(s)?.[0])assert.equal(step(s,type,{token:s.token}),s)
     }
-    if(i!==4){
+    if(i!==6){
       assert.equal(boot(s,wipe(masks[0])),s)
       assert.equal(step(s,'REMOVE_TRASH',{id:papers[0]}),s)
     }
@@ -63,7 +65,7 @@ test('Unique coverage, protected objects, malformed cells and independent 65% th
   }
 })
 test('Atomic skip from every active stage, replay isolation and completed resume',()=>{
-  for(const s of [ready,finish(ready),dark,room,clear,clean,starting,finish(starting),bank,finish(bank),finish(finish(bank))]){
+  for(const s of [ready,finish(ready),standing,seating,dark,room,clear,clean,starting,finish(starting),bank,finish(bank),finish(finish(bank))]){
     const skipped=step(s,'SKIP_SETUP')
     assert.equal(skipped.phase,'explore')
     assert(Object.values(power(skipped)).every(Boolean))

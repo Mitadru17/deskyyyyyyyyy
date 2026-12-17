@@ -12,7 +12,7 @@ try{
   const p=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'})
   p.setDefaultTimeout(6000)
   await p.goto(server.resolvedUrls.local[0])
-  await p.waitForSelector('main.live[data-phase=dark]')
+  await p.waitForSelector('main.live[data-phase=seat_ready]')
   await p.locator('.skip').click()
   for(const id of ['perfume','headphones']){
     const r=await p.locator('[data-target='+id+']').boundingBox()
