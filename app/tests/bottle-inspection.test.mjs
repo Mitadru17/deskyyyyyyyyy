@@ -28,6 +28,11 @@ test('bottle lifts off the table, stays inside mobile framing, and restores its 
     const p=new T.Vector3(x,y,z).project(camera)
     assert(Math.abs(p.x)<.95&&Math.abs(p.y)<.95&&Math.abs(p.z)<1)
   }
+  camera.aspect=1440/740;camera.updateProjectionMatrix()
+  pose.fit(camera,1440,740,false)
+  pose.apply(camera,1,turn)
+  const desktop=new T.Box3().setFromObject(bottle,true).getCenter(new T.Vector3()).project(camera)
+  assert(desktop.x>.24&&desktop.x<.40, 'bottle stays in a tighter desktop composition beside the dialog')
   pose.apply(camera,0,turn)
   assert(bottle.position.equals(anchor)&&bottle.quaternion.equals(rest))
   body.geometry.dispose()

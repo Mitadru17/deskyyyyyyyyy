@@ -1,6 +1,12 @@
-import {Box3,PerspectiveCamera,Raycaster,Vector2,Vector3,MathUtils} from 'three'
+import {Box3,CubicBezierCurve3,PerspectiveCamera,Raycaster,Vector2,Vector3,MathUtils} from 'three'
 import type {Desk} from '../scene'
 import {fit} from '../view'
+import {SEATING_MS} from '../state/boot'
+
+// A stalled frame can slow the motion, but cannot skip the user past the chair.
+export function advanceSeating(elapsed:number,frameMs:number){
+  return Math.min(SEATING_MS,elapsed+MathUtils.clamp(frameMs,0,76))
+}
 
 export function chairHit(chair:Desk['roomNodes']['gamingChair'],ray:Raycaster,camera:PerspectiveCamera,ndc:Vector2){
   if(!chair.visible)return false
@@ -19,7 +25,7 @@ export function chairCameraPath(camera:PerspectiveCamera,desk:Desk,w:number,h:nu
     if((node as {isMesh?:boolean}).isMesh&&!node.userData.decoration)b.union(new Box3().setFromObject(node))
   })
   const centre=b.getCenter(new Vector3())
-  standing.position.set(1.33,1.19,2.97)
+  standing.position.set(1.27,1.035,2.65)
   standing.lookAt(centre.clone().add(new Vector3(-.03,.10,-.20)))
   standing.fov=40;standing.clearViewOffset();standing.updateMatrixWorld()
   const extent=new Vector2(),corner=new Vector3()
@@ -34,14 +40,24 @@ export function chairCameraPath(camera:PerspectiveCamera,desk:Desk,w:number,h:nu
   }
   const p=pick.getWorldPosition(new Vector3()).project(standing)
   points.chair={x:(1+p.x)*w/2,y:(1-p.y)*h/2}
+  // Follow an arc around the armrest before lowering. The endpoint is above the seat
+  // and in front of the backrest, so the chair drops out of view without a fade or cut.
+  const approach=new CubicBezierCurve3(standing.position.clone(),
+    new Vector3(1.13,standing.position.y,2.30),new Vector3(.58,standing.position.y,1.11),seated.position.clone())
   function apply(progress:number){
-    const t=progress*progress*(3-2*progress)
-    camera.position.lerpVectors(standing.position,seated.position,t)
-    camera.quaternion.slerpQuaternions(standing.quaternion,seated.quaternion,t)
-    camera.fov=MathUtils.lerp(standing.fov,seated.fov,t)
-    camera.setViewOffset(w,h,seated.view!.offsetX*t,seated.view!.offsetY*t,w,h)
+    const move=MathUtils.smootherstep(progress,.035,.91)
+    const lower=MathUtils.smootherstep(progress,.43,.93)
+    const aim=MathUtils.smootherstep(progress,.13,.97)
+    const settle=Math.sin(Math.PI*MathUtils.smootherstep(progress,.82,1))
+    approach.getPoint(move,camera.position)
+    camera.position.y=MathUtils.lerp(standing.position.y,seated.position.y,lower)-.017*settle
+    camera.quaternion.slerpQuaternions(standing.quaternion,seated.quaternion,aim)
+    camera.rotateZ(-.018*Math.sin(Math.PI*MathUtils.smootherstep(progress,.09,.83)))
+    camera.fov=MathUtils.lerp(standing.fov,seated.fov,aim)
+    camera.setViewOffset(w,h,seated.view!.offsetX*aim,seated.view!.offsetY*aim,w,h)
     camera.updateMatrixWorld()
-    chair.visible=progress<.83
+    // The real room chair stays present throughout the sit and is behind/below the seated eye.
+    chair.visible=true
   }
   return {points,apply}
 }

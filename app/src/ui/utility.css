@@ -43,10 +43,12 @@
 
 /* Leave the camera-right (or portrait upper) inspection hold visible. */
 .utility-panel[data-bottle-live]{
-  inset: auto auto auto 4vw; top:50%; transform:translateY(-50%);
-  width:min(440px,41vw); max-height:90dvh; overflow:auto;
+  inset:auto auto auto max(18px,10vw);top:50%;transform:translateY(-50%);
+  width:min(400px,35vw); max-height:90dvh; overflow:auto;
 }
-.utility-panel[data-bottle-live]::backdrop{background:rgba(8,8,16,.18)}
+.utility-panel[data-bottle-live]::backdrop{background:rgba(8,8,16,.15)}
+.utility-panel[data-bottle-live] .bottle-message{font-size:clamp(22px,2.6vw,33px)}
+.utility-panel[data-bottle-live] .rgb-mood{min-height:46px;padding:8px 10px}
 @media (max-aspect-ratio:1/1) and (min-height:541px){
   .utility-panel[data-bottle-live]{
     inset:auto 0 max(12px,env(safe-area-inset-bottom)) 0; transform:none;

@@ -53,10 +53,10 @@ export function inspectionPose(desk:Desk,id:InspectionId){
       clear.set(.355,raised.y,.52)
     }
     const targetHeight=id==='water_bottle'
-      ?Math.min(h*(portrait?.55:.53),w*(portrait?.52:.32))
+      ?Math.min(h*(portrait?.55:.67),w*(portrait?.52:.37))
       :Math.min(h*(portrait?.705:.61),w*(portrait?.635:.365))
     const depth=fitSize*camera.projectionMatrix.elements[5]*h/(2*targetHeight)
-    const x=portrait?0:.428,y=portrait?.14:-.061
+    const x=portrait?0:id==='water_bottle'?.32:.428,y=portrait?.14:id==='water_bottle'?0:-.061
     end.set(x,y,0).unproject(camera)
     eye.copy(end).sub(camera.position).normalize()
     const normal=camera.getWorldDirection(new T.Vector3())

@@ -24,6 +24,7 @@ export const MOODS: Record<Mood, MoodConfig> = {
 
 export function lighting(desk:Desk){
   const {key,hemi,wash,bounce,stack,notebook,lampLight,winSpill}=desk.light
+  key.position.set(-1.08,1.86,1.06)
   const {shadeMat,leftPanels,rcLeft,rcRight,shapeLeft,shapeRightLeft,shapeRightRight}=desk.roomNodes
   const speakerVolKnob=desk.objects.get('speaker')?.getObjectByName('speaker_volume_knob')
   const speakerInd=desk.objects.get('speaker')?.getObjectByName('speaker_indicator') as T.Mesh<T.BoxGeometry,T.MeshBasicMaterial>|undefined
@@ -141,19 +142,19 @@ export function lighting(desk:Desk){
     const kMult=1+(cfg.keyMult*bright-1)*moodWeight
     key.intensity=room*2.25*kMult
     key.color.set('#ffe1be').lerp(new T.Color(cfg.keyColor),bank)
-    hemi.intensity=0.22+room*1.28
-    lampLight.intensity=lamp*1.85
+    hemi.intensity=0.27+room*0.67
+    lampLight.intensity=lamp*1.36
     shadeMat.emissiveIntensity=0.04+lamp*1.35
     if(threeScene){
-      threeScene.environmentIntensity=(0.05+room*0.29+lamp*0.08)*(1+(cfg.envMult*bright-1)*moodWeight)
+      threeScene.environmentIntensity=(0.055+room*0.19+lamp*0.07)*(1+(cfg.envMult*bright-1)*moodWeight)
     }
     clock.visible=p.tablet
     stack.color.set(cfg.stackColor)
     stack.intensity=.77*bank*(1+(bright-1)*0.5*moodWeight)
     notebook.intensity=.24*lap
     ;(wash.material as T.MeshBasicMaterial).color.set(cfg.washColor)
-    wash.material.opacity=.77*bank*(1+(bright-1)*0.35*moodWeight)
-    bounce.material.opacity=.35*bank
+    wash.material.opacity=.62*bank*(1+(bright-1)*0.35*moodWeight)
+    bounce.material.opacity=.30*bank
     green.color.set('#54f2a4').multiplyScalar(lap)
     const rgbLevel=fade('rgb',p.tablet)*(0.25+(bright-0.25)*1.1)
     const pinkCol=new T.Color(cfg.pinkAccent), cyanCol=new T.Color(cfg.cyanAccent)

@@ -5,7 +5,7 @@ import type {Desk} from '../scene'
 import {fit,type Projection} from '../view'
 import type {CameraLink,DisplayId,PosterId} from '../state/screen'
 import {SEATING_MS} from '../state/boot'
-import {chairCameraPath} from './chairCamera'
+import {advanceSeating,chairCameraPath} from './chairCamera'
 
 export type ChairMode='standing'|'seating'|null
 
@@ -116,21 +116,22 @@ export function cameraPath(camera:PerspectiveCamera,desk:Desk,w:number,h:number,
   }
 }
 
-export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,display,shelves,poster,arrive}:CameraLink,reduced:boolean,cleaning=false,chairMode:ChairMode=null){
+export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,display,shelves,poster,arrive}:CameraLink,reduced:boolean,cleaning=false,chairMode:ChairMode=null,seatArrived?:()=>void){
   const {camera,size,invalidate}=useThree()
   const targetKey=shelves?'__shelves__':poster?poster:(display??'monitor')
   const path=useRef<ReturnType<typeof cameraPath>|ReturnType<typeof shelvesCameraPath>|ReturnType<typeof posterCameraPath>|null>(null)
   const prevKey=useRef<string>(targetKey)
   const travel=useRef({progress:0,time:0,running:false})
-  const intro=useRef<{mode:'standing'|'seating',start:number,path:ReturnType<typeof chairCameraPath>}|null>(null)
+  const intro=useRef<{mode:'standing'|'seating',elapsed:number,last:number,done:boolean,path:ReturnType<typeof chairCameraPath>}|null>(null)
 
   useLayoutEffect(()=>{
     if(!(camera instanceof PerspectiveCamera)||!size.width||!size.height)return
     if(chairMode){
       const current=chairCameraPath(camera,desk,size.width,size.height)
-      const start=intro.current?.mode===chairMode?intro.current.start:performance.now()
-      intro.current={mode:chairMode,start,path:current};path.current=null
-      current.apply(chairMode==='seating'?(reduced?1:Math.min(1,(performance.now()-start)/SEATING_MS)):0)
+      const earlier=intro.current?.mode===chairMode?intro.current:null
+      intro.current={mode:chairMode,elapsed:earlier?.elapsed??0,last:performance.now(),done:earlier?.done??false,path:current}
+      path.current=null
+      current.apply(chairMode==='seating'?(reduced?1:intro.current.elapsed/SEATING_MS):0)
       invalidate()
       const frame=requestAnimationFrame(()=>project(current.points))
       return ()=>cancelAnimationFrame(frame)
@@ -168,11 +169,15 @@ export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,dis
   },[mode,targetKey,shelves,arrive,size.width,size.height,reduced,invalidate])
 
   useFrame(()=>{
-    if(intro.current){
-      if(intro.current.mode==='seating'){
-        const p=reduced?1:Math.min(1,(performance.now()-intro.current.start)/SEATING_MS)
-        intro.current.path.apply(p)
-        if(p<1)invalidate()
+    const seat=intro.current
+    if(seat){
+      if(seat.mode==='seating'&&!seat.done){
+        const now=performance.now()
+        seat.elapsed=reduced?SEATING_MS:advanceSeating(seat.elapsed,now-seat.last)
+        seat.last=now
+        seat.path.apply(seat.elapsed/SEATING_MS)
+        if(seat.elapsed===SEATING_MS){seat.done=true;seatArrived?.()}
+        else invalidate()
       }
       return
     }

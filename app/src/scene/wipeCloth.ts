@@ -1,6 +1,6 @@
-import { CanvasTexture, DoubleSide, Group, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, RepeatWrapping, SRGBColorSpace, Vector3, type Object3D } from 'three'
+import { BoxGeometry, CanvasTexture, DoubleSide, Group, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, RepeatWrapping, SRGBColorSpace, TorusGeometry, Vector3, type Object3D } from 'three'
 
-export function createWipeCloth(root:Object3D){
+export function createWipeCloth(root:Object3D,home?:Vector3){
   const canvas=document.createElement('canvas')
   canvas.width=canvas.height=64
   const ctx=canvas.getContext('2d')!
@@ -33,9 +33,35 @@ export function createWipeCloth(root:Object3D){
   cloth.add(tip)
   cloth.name='microfiber cloth'
   cloth.visible=false
+  const steel=new MeshStandardMaterial({color:'#6c6457',roughness:.45,metalness:.73})
+  const bracket=new Mesh(new BoxGeometry(.032,.042,.015),steel)
+  const hook=new Mesh(new TorusGeometry(.015,.0033,8,23,Math.PI*1.4),steel)
+  hook.rotation.z=.60
+  if(home){
+    bracket.position.copy(home).add(new Vector3(0,.073,-.014))
+    hook.position.copy(home).add(new Vector3(0,.058,.002))
+    root.add(bracket,hook)
+  }
   root.add(cloth)
+  function hang(){
+    cloth.visible=!!home
+    if(!home)return
+    cloth.position.copy(home)
+    cloth.rotation.set(-.11,.07,-.18)
+    cloth.scale.setScalar(1.48)
+    tip.rotation.set(0,0,0)
+  }
+  hang()
   const x=new Vector3(),y=new Vector3(),z=new Vector3(),center=new Vector3(),frame=new Matrix4()
   return {
+    node:cloth,
+    carry(position:Vector3,direction:Vector3){
+      cloth.position.copy(root.worldToLocal(position))
+      cloth.lookAt(position.clone().sub(direction))
+      cloth.scale.setScalar(1)
+      cloth.visible=true
+    },
+    hang,
     move(surface:Object3D,u:number,v:number,dx:number,dy:number){
       const clamp=(n:number)=>Math.max(-.49,Math.min(.49,n-.5))
       surface.updateWorldMatrix(true,false)
@@ -48,9 +74,10 @@ export function createWipeCloth(root:Object3D){
       const movement=Math.min(1,Math.hypot(dx,dy)*16)
       tip.rotation.z+=((-.23+.29*Math.tanh(dx*15))-tip.rotation.z)*.50
       tip.rotation.x=.07+movement*.17
+      cloth.scale.setScalar(1)
       cloth.visible=true
     },
     hide(){cloth.visible=false},
-    dispose(){cloth.removeFromParent();pad.dispose();hem.dispose();mat.dispose();seam.dispose();fabric.dispose()},
+    dispose(){cloth.removeFromParent();bracket.removeFromParent();hook.removeFromParent();bracket.geometry.dispose();hook.geometry.dispose();steel.dispose();pad.dispose();hem.dispose();mat.dispose();seam.dispose();fabric.dispose()},
   }
 }

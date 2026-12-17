@@ -5,11 +5,12 @@ import { type Desk } from './scene'
 export type Point = {x:number,y:number}
 export type Projection = Partial<Record<Id|'waste_bin'|'chair',Point>>
 
-// Fit the extended seated room composition rather than off-edge wall extremes.
-// Bounds exclude GLBs and lower floor-level extensions so camera framing remains seated at the desk.
+// The eye sits ahead of the chair back; the existing anchor fit can widen the lens,
+// but never backs the viewer away from the desk to fit the side controls.
 export function fit(camera:T.PerspectiveCamera,desk:Desk,w:number,h:number,cleaning=false) {
-  camera.position.set(0.16,.91,2.38)
-  camera.lookAt(0.16,.35,-0.04)
+  const breathingRoom=T.MathUtils.clamp(.65*(1.05-w/h),0,.22)
+  camera.position.set(.10,.51,1.15+breathingRoom)
+  camera.lookAt(.15,.27,-.09)
   camera.updateMatrixWorld()
   camera.aspect=w/h
   camera.clearViewOffset()
@@ -36,7 +37,8 @@ export function fit(camera:T.PerspectiveCamera,desk:Desk,w:number,h:number,clean
     })
     addBounds(box)
   }
-  if(cleaning&&bin?.parent)addBounds(tmp.setFromObject(bin.parent,true))
+  // Reserve the bin in the same seated composition so the room switch does not jump.
+  if(bin?.parent)addBounds(tmp.setFromObject(bin.parent,true))
   const center=bounds.getCenter(new T.Vector2())
   const size=bounds.getSize(new T.Vector2())
   const scale=Math.min(1.88/size.x,1.88/size.y)
@@ -58,17 +60,19 @@ export function fit(camera:T.PerspectiveCamera,desk:Desk,w:number,h:number,clean
 export function pick(desk:Desk,camera:T.Camera,x:number,y:number){
   const ray=new T.Raycaster()
   ray.setFromCamera(new T.Vector2(x,y),camera)
-  const hits=ray.intersectObject(desk.root,true)
-  for (const hit of hits) {
-    let obj:T.Object3D|null=hit.object
-    let id:Id|null=null, visible=true
-    while(obj) {
-      if(!obj.visible || obj.userData.decoration){visible=false;break}
-      if(!id && obj.userData.id)id=obj.userData.id
-      obj=obj.parent
-    }
-    if(!visible)continue
-    return id
+  // Decorations never participate in picking. Skip whole scenic subtrees
+  // before raycasting instead of rejecting their geometry afterwards.
+  const candidates:T.Object3D[]=[]
+  function visit(node:T.Object3D){
+    if(!node.visible||node.userData.decoration)return
+    if(node instanceof T.Mesh||node instanceof T.Line||node instanceof T.Points||node instanceof T.Sprite)candidates.push(node)
+    for(const child of node.children)visit(child)
+  }
+  visit(desk.root)
+  let node:T.Object3D|null=ray.intersectObjects(candidates,false)[0]?.object??null
+  while(node){
+    if(node.userData.id)return node.userData.id as Id
+    node=node.parent
   }
   return null
 }

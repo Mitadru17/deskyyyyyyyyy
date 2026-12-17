@@ -93,3 +93,51 @@ test('oblique projected rim accepts near-edge phone and mouse releases, not the 
   assert(!dropAtOpening(at(45,0),opening,.101,width,height,camera,true),'release beside the bin')
   assert(!dropAtOpening(at(0,-44),opening,.101,width,height,camera,true),'release at the bottom of the bin body')
 })
+
+test('three desktop drag releases can overlap without locking the next paper',async()=>{
+  const {Group}=await import('three')
+  const {mountLitterDrag}=await import('../src/scene/litterDrag.ts')
+  const root=new Group(),opening=new Group()
+  opening.name='waste_bin_opening'
+  opening.userData.dropRadius=.101
+  opening.position.set(.7,-.5,0)
+  root.add(opening)
+  const pieces=new Map(['trash_01','trash_02','trash_03'].map((id,i)=>{
+    const paper=new Group()
+    paper.position.x=-.5+i*.30
+    root.add(paper)
+    return [id,paper]
+  }))
+  const camera=new PerspectiveCamera(44,1280/800,.01,10)
+  camera.position.set(0,1,2)
+  camera.lookAt(0,0,0)
+  camera.updateMatrixWorld()
+  const project=v=>new Vector2().copy(v.clone().project(camera))
+  const canvas={dataset:{},clientWidth:1280,clientHeight:800}
+  const completed=[]
+  const request=globalThis.requestAnimationFrame,cancel=globalThis.cancelAnimationFrame
+  const callbacks=new Map()
+  let counter=0
+  globalThis.requestAnimationFrame=fn=>{callbacks.set(++counter,fn);return counter}
+  globalThis.cancelAnimationFrame=id=>callbacks.delete(id)
+  try{
+    const drag=mountLitterDrag({root,objects:pieces},camera,canvas,{invalidate(){},remove:id=>completed.push(id),reduced:false})
+    for(const [id,paper] of pieces){
+      const pointer=pieces.size+completed.length
+      assert(drag.start(id,pointer,project(paper.position)),id)
+      drag.move(project(opening.position))
+      drag.release(project(opening.position))
+      assert.equal(drag.busy,false)
+    }
+    assert.deepEqual(completed,[],'completion waits for the animated descent')
+    const [id,frame]=callbacks.entries().next().value
+    callbacks.delete(id)
+    frame(performance.now()+500)
+    assert.deepEqual([...completed].sort(),[...pieces.keys()])
+    for(const node of pieces.values())assert.equal(node.visible,false)
+    drag.dispose()
+  }finally{
+    globalThis.requestAnimationFrame=request
+    globalThis.cancelAnimationFrame=cancel
+  }
+})

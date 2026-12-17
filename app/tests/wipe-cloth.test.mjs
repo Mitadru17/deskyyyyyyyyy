@@ -27,3 +27,23 @@ test('physical microfiber follows an angled screen and is removed on cleanup',()
     assert.equal(mesh.parent,null)
   }finally{globalThis.document=old}
 })
+
+test('the same cloth hangs on a real hook, transfers to the hand, and returns',()=>{
+  const old=globalThis.document
+  globalThis.document={createElement:()=>({getContext:()=>({fillRect(){}})})}
+  try{
+    const root=new Group(),home=new Vector3(-.83,-.087,.472)
+    const cloth=createWipeCloth(root,home)
+    const fabric=cloth.node
+    assert.equal(root.children.length,3,'physical bracket, hook and single cloth')
+    assert(fabric.visible&&fabric.position.equals(home))
+    const hand=new Vector3(.21,.3,.8)
+    cloth.carry(hand,new Vector3(0,0,-1))
+    assert(fabric.visible&&fabric.position.equals(hand))
+    cloth.hang()
+    assert(fabric.visible&&fabric.position.equals(home))
+    assert.equal(root.getObjectByName('microfiber cloth'),fabric)
+    cloth.dispose()
+    assert.equal(root.children.length,0)
+  }finally{globalThis.document=old}
+})

@@ -140,8 +140,11 @@ main[data-lit=false]{background:#05050a}
 /* The ambient preview reveals the chair before the original room switch is enabled. */
 .boot.live[data-phase=blink] .stage>div:first-child,
 .boot.live[data-phase=seat_ready] .stage>div:first-child{filter:brightness(.72) saturate(.86)}
-.boot.live[data-phase=seating] .stage>div:first-child{filter:brightness(.145) saturate(.68);transition:filter .72s ease-in}
+.boot.live[data-phase=seating] .stage>div:first-child{filter:brightness(.145) saturate(.68);transition:filter .95s ease-in}
+.boot.live[data-phase=seating][data-reduced=true] .stage>div:first-child{transition:none}
 .seat-cue{position:absolute;transform:translate(-50%,-50%);pointer-events:none;background:var(--lime);
   color:var(--ink);font:700 12px monospace;text-transform:uppercase;padding:5px 7px;box-shadow:2px 2px var(--ink)}
 .actions .alternate.sit-down{display:block;min-width:112px;min-height:44px}
 [data-phase=seat_ready] canvas{cursor:pointer}
+.cloth-key{position:absolute;left:var(--edge);bottom:12px;z-index:3;padding:4px 12px;background:var(--paper);color:var(--ink)}
+.cloth-key:not(:focus-visible){width:1px;height:1px;min-height:0;padding:0;overflow:hidden;clip-path:inset(50%);pointer-events:none}

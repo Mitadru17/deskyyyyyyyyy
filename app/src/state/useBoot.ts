@@ -4,7 +4,7 @@ import {boot,initial,timeline} from './boot'
 import {restore,persist,type LightingMood} from './storage'
 
 const allowed=targets.filter(t=>!isSetup(t.id)&&!t.id.startsWith('switch_')).map(t=>t.id)
-export function useBoot(ready:boolean){
+export function useBoot(ready:boolean,liveSeat=false){
   const [saved,save]=useState(()=>restore(allowed))
   const [state,send]=useReducer(boot,undefined,initial)
   const [media]=useState(()=>matchMedia('(prefers-reduced-motion: reduce)'))
@@ -20,13 +20,14 @@ export function useBoot(ready:boolean){
   },[state.phase,saved.bootCompleted,ready])
   useLayoutEffect(()=>{
     const event=timeline(state)
-    if(!event)return
+    // In 3D, SEAT_DONE comes from the rendered camera endpoint, not a wall timer.
+    if(!event||(event[0]==='SEAT_DONE'&&liveSeat))return
     const [type,ms]=event
     const next=()=>send({type,token:state.token})
     if(reduced&&type!=='STAMP_DONE'){next();return}
     const id=setTimeout(next,ms)
     return ()=>clearTimeout(id)
-  },[state,reduced])
+  },[state,reduced,liveSeat])
   useLayoutEffect(()=>{
     if(state.phase==='loading')return
     const completed=state.phase==='explore'

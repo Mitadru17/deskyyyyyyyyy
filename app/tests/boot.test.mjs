@@ -70,6 +70,10 @@ test('Gate 3 / opening sequence',async t=>{
     const target=await p.locator('[data-waste-opening]').evaluate(el=>[parseFloat(el.style.left),parseFloat(el.style.top)])
     return {paper,start:[r.x+r.width/2,r.y+r.height/2],bin:[stage.x+target[0],stage.y+target[1]]}
   }
+  async function pickCloth(p){
+    await p.getByRole('button',{name:'Pick up microfiber cloth',exact:true}).press('Enter')
+    await p.getByRole('button',{name:'Return microfiber cloth',exact:true}).waitFor()
+  }
   async function mouseLitter(p,id,accept=true){
     const {paper,start,bin}=await litterPoints(p,id)
     await p.mouse.move(...start)
@@ -117,6 +121,7 @@ test('Gate 3 / opening sequence',async t=>{
       for(const id of ['02','01','03'])await mouseLitter(p,id)
       assert.equal(await p.locator('.pickup').count(),0)
       assert.equal(await now(p),'cleaning')
+      await pickCloth(p)
       for(const id of ['laptop','monitor','upper_monitor']){
         const point=await coords(p,id)
         const cue=p.locator('[data-dust=dust_'+id+']')
@@ -219,6 +224,7 @@ test('Gate 3 / opening sequence',async t=>{
         const [x,y]=pt(u,v)
         await cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]})
       }
+      await pickCloth(p)
       await touch('touchStart',.1,.25)
       await touch('touchMove',.9,.25)
       await touch('touchEnd',.9,.25)
@@ -234,6 +240,7 @@ test('Gate 3 / opening sequence',async t=>{
       assert.equal(await cue.getAttribute('data-count'),previous)
       await p.setViewportSize({width:390,height:844})
       await p.waitForTimeout(380)
+      await pickCloth(p)
       await touch('touchStart',.1,.73)
       await touch('touchMove',.9,.73)
       await touch('touchEnd',.9,.73)

@@ -73,7 +73,7 @@ function App(){
   const main=useRef<HTMLElement>(null)
   const fail=useCallback(()=>{setWebgl(false);hover(null)},[])
   const ready=webgl?!!points.laptop:staticReady
-  const {state,send,reduced,motion,saved,reset,setLighting,setRgbIntensity,toggleRoomLight,setRoomLightOn,toggleLamp,toggleRightCurtain,toggleBalcony,setMusicVolume,toggleSfxMuted}=useBoot(ready)
+  const {state,send,reduced,motion,saved,reset,setLighting,setRgbIntensity,toggleRoomLight,setRoomLightOn,toggleLamp,toggleRightCurtain,toggleBalcony,setMusicVolume,toggleSfxMuted}=useBoot(ready,webgl)
   const sit=useCallback(()=>send({type:'SEAT_DOWN'}),[send])
   const audio=useSyncExternalStore(audioEngine.subscribe,audioEngine.getSnapshot)
   const weather=useSyncExternalStore(weatherStore.subscribe,weatherStore.getSnapshot)
@@ -233,7 +233,9 @@ function App(){
     {explore&&<>
       <header><h1>MURY <span>/ DESK ARCHIVE</span></h1>
         <div className="edition">
-          {saved.preferences.balconyOpen&&<button className="balcony-toggle" aria-pressed="true" onClick={()=>{audioEngine.playSfx('curtain');toggleBalcony()}}>Close balcony ↙</button>}
+          <button className="balcony-toggle" aria-pressed={saved.preferences.balconyOpen} onClick={()=>locate('left_curtain')}>
+            {saved.preferences.balconyOpen?'Close balcony ↙':'Open balcony ↗'}
+          </button>
           VOL. 01 <b className={state.stamp?'stamp':''}>{state.stamp?'COMPLETE':'EXPLORE THE DESK'}</b>
         </div>
       </header>

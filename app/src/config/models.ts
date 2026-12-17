@@ -35,8 +35,4 @@ export const PRODUCTION_MODELS: ModelEntry[] = [
   { id: 'speaker', url: '/models/objects/speaker.glb' },
   { id: 'shelves', url: '/models/objects/shelves.glb' },
   { id: 'floor_lamp', url: '/models/objects/floor_lamp.glb' },
-  { id: 'floor_plant', url: '/models/objects/floor_plant.glb', groupName: 'floor_plant' },
-  { id: 'sill_flower', url: '/models/objects/sill_flower.glb', groupName: 'sill_flower' },
-  { id: 'shelf_plant_upper', url: '/models/objects/shelf_plant.glb', groupName: 'shelf_plant_upper' },
-  { id: 'shelf_plant_lower', url: '/models/objects/shelf_plant.glb', groupName: 'shelf_plant_lower' },
 ]

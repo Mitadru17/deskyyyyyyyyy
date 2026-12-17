@@ -12,8 +12,11 @@ test('chair sits on the real floor, accepts mesh hits and lowers to the existing
   const server=await createServer({configFile:false,cacheDir:'.vite-chair-test',server:{middlewareMode:true,watch:null}})
   try{
     const {createScene}=await server.ssrLoadModule('/src/scene.ts')
-    const {chairCameraPath,chairHit}=await server.ssrLoadModule('/src/scene/chairCamera.ts')
-    const {fit}=await server.ssrLoadModule('/src/view.ts')
+    const {chairCameraPath,chairHit,advanceSeating}=await server.ssrLoadModule('/src/scene/chairCamera.ts')
+    const {fit,pick}=await server.ssrLoadModule('/src/view.ts')
+    const {SEATING_MS}=await server.ssrLoadModule('/src/state/boot.ts')
+    assert(advanceSeating(0,1200)<SEATING_MS/10,'one stalled frame cannot complete the sit')
+    assert.equal(advanceSeating(SEATING_MS-12,20),SEATING_MS)
     const desk=createScene(),chair=desk.roomNodes.gamingChair
     const wheels=chair.children.filter(o=>o.name==='five_star_spoke')
     assert.equal(wheels.length,5)
@@ -23,7 +26,16 @@ test('chair sits on the real floor, accepts mesh hits and lowers to the existing
     }
     for(const [w,h] of [[1440,824],[390,435],[360,390],[844,332]]){
       const c=new PerspectiveCamera(),seat=new PerspectiveCamera(),ray=new Raycaster()
-      fit(seat,desk,w,h)
+      const cleaning=new PerspectiveCamera(),home=fit(seat,desk,w,h),clean=fit(cleaning,desk,w,h,true)
+      assert(cleaning.position.distanceTo(seat.position)<1e-7)
+      assert.deepEqual(cleaning.view,seat.view,'turning on light does not reframe for the bin')
+      assert.equal(seat.position.y,.51)
+      assert(seat.position.z<=1.37,'seated eye is physically at the chair, not the old room-wide camera')
+      assert(clean.waste_bin.x>0&&clean.waste_bin.x<w&&clean.waste_bin.y>0&&clean.waste_bin.y<h)
+      desk.mode('setup')
+      for(const id of ['switch_room','switch_laptop','switch_monitors','trash_01','trash_02','trash_03','dust_laptop','dust_monitor','dust_upper_monitor','left_curtain','right_curtain']){
+        const pt=home[id];assert.equal(pick(desk,seat,2*pt.x/w-1,1-2*pt.y/h),id,`${w}x${h} ${id}`)
+      }
       const path=chairCameraPath(c,desk,w,h)
       path.apply(0)
       const standY=c.position.y
@@ -32,10 +44,17 @@ test('chair sits on the real floor, accepts mesh hits and lowers to the existing
       assert(x>0&&x<w&&y>0&&y<h)
       assert(chairHit(chair,ray,c,new Vector2(2*x/w-1,1-2*y/h)),`${w}×${h} actual chair mesh ray hits the cue`)
       assert(!chairHit(chair,ray,c,new Vector2(-.98,.98)))
-      path.apply(.5)
+      const standingEye=c.position.clone(),standingQ=c.quaternion.clone()
+      path.apply(.0015)
+      assert(c.position.distanceTo(standingEye)<.003&&c.quaternion.angleTo(standingQ)<.003,'no start cut')
+      path.apply(.68)
       assert(c.position.y<standY&&c.position.y>seat.position.y)
+      path.apply(.999)
+      assert(c.position.distanceTo(seat.position)<.003&&c.quaternion.angleTo(seat.quaternion)<.003,'arrives at the final pose before handing off')
       path.apply(1)
-      assert(!chair.visible)
+      for(let yy=-.9;yy<=.9;yy+=.15)for(let xx=-.9;xx<=.9;xx+=.15){
+        assert(!chairHit(chair,ray,c,new Vector2(xx,yy)),`${w}×${h}: chair is physically out of the seated view, no disappearing mesh needed`)
+      }
       assert(c.position.distanceTo(seat.position)<1e-7&&c.quaternion.angleTo(seat.quaternion)<1e-7)
       assert(Math.abs(c.fov-seat.fov)<1e-7)
       assert.deepEqual(c.view,seat.view)

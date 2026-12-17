@@ -3,7 +3,7 @@ export const masks=['dust_laptop','dust_monitor','dust_upper_monitor'] as const
 export type Paper=typeof papers[number]
 export type Mask=typeof masks[number]
 export const columns=24, rows=12, total=columns*rows, threshold=Math.ceil(total*.65)
-export const SEATING_MS=820
+export const SEATING_MS=1240
 export type Phase='loading'|'blackout'|'blink'|'seat_ready'|'seating'|'dark'|'cleaning'|'laptop_ready'|'laptop_booting'|'monitors_ready'|'monitors_booting'|'explore'
 export type Boot={
   phase:Phase, token:number, removed:ReadonlySet<Paper>, tiles:Record<Mask,ReadonlySet<number>>,

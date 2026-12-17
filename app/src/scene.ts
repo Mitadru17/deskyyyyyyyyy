@@ -1,20 +1,12 @@
 import * as T from 'three'
 import { createKit, group, black,dark,trim,ink,pink,cyan,type Vec,type Kit } from './kit'
 import { lookup,type Id,type Mode } from './catalog'
-import { dust, paint, poster, slate } from './textures'
+import { dust, paint, poster, slate, randomSequence } from './textures'
 import { addProps, keys } from './props'
 import { addGamingChair } from './chair'
 import { addWasteBin } from './litter'
 import { addDrape } from './scene/curtain'
-
-function foliage(k:Kit,parent:T.Group,leaves:[Vec,Vec,number][],potColor:string,potR:number,potH:number,leafColor:string){
-  k.cyl(parent,[0,potH/2,0],potR,potH,potColor,18).userData.roomExtent=true
-  for(const [pos,scale,rz] of leaves){
-    const m=k.oval(parent,pos,scale,leafColor)
-    m.rotation.z=rz
-    m.userData.roomExtent=true
-  }
-}
+import { addPlant } from './scene/plants'
 
 function room(k:Kit) {
   const {root,box,haze,cord,object,graphic,cyl}=k
@@ -29,9 +21,48 @@ function room(k:Kit) {
   box(wall,[-2.35,.42,-.024],[2.24,3,.048],wallMat) // far left beyond balcony slice
   box(wall,[-1.06,1.40,-.024],[.48,1.04,.048],wallMat) // lintel above left balcony reveal y > 0.88
 
-  // Floor plane below desk
-  const floorMat=new T.MeshStandardMaterial({color:'#1d1c27',roughness:.9,metalness:.02})
-  box(env,[.2,-.76,0],[7.2,.04,3.4],floorMat).userData.roomExtent=true
+  // A continuous interior floor; no floating slab edge within the usable camera range.
+  const floorMap=paint(512,512,c=>{
+    const rand=randomSequence(491)
+    for(let row=0;row<5;row++){
+      const y=row*102.4, warmth=Math.floor(rand()*8)
+      c.fillStyle=`rgb(${49+warmth},${43+warmth},${46+warmth})`;c.fillRect(0,y,512,103)
+      for(let j=0;j<64;j++){
+        const gy=y+rand()*102
+        c.strokeStyle=j%3?'rgba(165,134,126,.047)':'rgba(18,14,19,.085)'
+        c.lineWidth=j%7===0?1.3:.55
+        c.beginPath();c.moveTo(0,gy);c.bezierCurveTo(130,gy+(rand()-.5)*13,390,gy+(rand()-.5)*12,512,gy);c.stroke()
+      }
+      c.fillStyle='#28232a';c.fillRect(0,y,512,1.5)
+      const seam=32+Math.floor(rand()*448)
+      c.fillRect(seam,y,1.5,102)
+      c.fillStyle='rgba(180,155,140,.12)';c.fillRect(seam+1.5,y+2,.7,98)
+    }
+  })
+  floorMap.wrapS=floorMap.wrapT=T.RepeatWrapping
+  floorMap.repeat.set(13,17)
+  const floorMat=new T.MeshStandardMaterial({map:floorMap,roughness:.82})
+  const continuousFloor=k.mesh(env,new T.PlaneGeometry(26,15),[.20,-.74,7.022],floorMat)
+  continuousFloor.name="continuous_interior_floor"
+  continuousFloor.rotation.x=-Math.PI/2
+  continuousFloor.castShadow=false
+  continuousFloor.userData.roomExtent=true
+
+  const skirt=new T.MeshStandardMaterial({color:'#36313a',roughness:.73})
+  for(const [a,b] of [[-3.47,-1.23],[-.86,3.68]]){
+    box(wall,[(a+b)/2,-.712,.012],[b-a,.056,.024],skirt,.003).userData.roomExtent=true
+  }
+  for(const x of [-3.47,3.68]){
+    box(env,[x,1.02,5.5],[.11,3.52,12],wallMat).userData.roomExtent=true
+    box(env,[x+(x<0?.064:-.064),-.712,5.5],[.018,.056,12],skirt,.002).userData.roomExtent=true
+  }
+
+  // One restrained acoustic textile panel balances the right side without adding another control.
+  box(wall,[2.37,.32,.029],[.37,.81,.043],'#292834',.012).userData.roomExtent=true
+  box(wall,[2.37,.32,.054],[.331,.771,.011],'#42404a',.006).userData.roomExtent=true
+  for(let i=0;i<6;i++){
+    box(wall,[2.23+i*.056,.32,.061],[.004,.752,.004],'#35343f',.001).userData.roomExtent=true
+  }
   const gamingChair=addGamingChair(k,env)
 
   const wash=haze(wall,[.07,.38,.002],1.81,1.5,'#273cff',.77)
@@ -40,6 +71,16 @@ function room(k:Kit) {
   // Left Balcony glimpse (x = -1.18 .. -0.86 behind left_curtain; non-interactive props)
   const balc=group(wall,'balcony_exterior',[-1.02,.45,-.24])
   balc.userData.decoration=true
+  // Rake the exterior returns in plan so the seated view follows the opening,
+  // not the inside face of a straight, deep jamb. Keep the doorway edge fixed.
+  const balconyRake=.68
+  balc.matrixAutoUpdate=false
+  balc.matrix.set(
+    1,0,balconyRake,balc.position.x-balconyRake*.24,
+    0,1,0,balc.position.y,
+    0,0,1,balc.position.z,
+    0,0,0,1,
+  )
   const balcSky=graphic(balc,[0,.15,-.67],1.42,1.6,paint(256,384,c=>{
     const g=c.createLinearGradient(0,0,0,384)
     g.addColorStop(0,'#24355e');g.addColorStop(.65,'#475a82');g.addColorStop(1,'#847892')
@@ -59,9 +100,9 @@ function room(k:Kit) {
   }
   ext(-.177,.018,-.115,.058,.79,.70,stucco,.003)
   ext(.169,.018,.13,.043,.79,.22,stucco,.003)
-  ext(-.014,.410,-.10,.396,.058,.69,stucco,.003)
-  ext(-.026,.374,-.13,.34,.013,.61,teak)
-  for(let n=0;n<8;n++)ext(-.178+n*.043,.367,-.13,.0014,.002,.61,stone)
+  ext(-.014,.449,-.10,.396,.058,.69,stucco,.003)
+  ext(-.026,.413,-.13,.34,.013,.61,teak)
+  for(let n=0;n<8;n++)ext(-.178+n*.043,.406,-.13,.0014,.002,.61,stone)
   ext(-.012,-.322,.168,.335,.026,.135,stone,.002)
   ext(-.019,-.350,-.09,.413,.056,.65,stucco,.003)
   ext(-.019,-.310,-.09,.384,.022,.62,stone,.002)
@@ -133,8 +174,7 @@ function room(k:Kit) {
   const sillPot=group(win,'sill_flower',[.11,-.39,.035])
   sillPot.userData.decoration=true
   sillPot.userData.ownModel=true
-  foliage(k,sillPot,[[[0,.075,0],[.036,.042,.036],0],[[-.02,.085,.01],[.024,.024,.024],-.25],[[.018,.092,-.008],[.022,.022,.022],.25]],'#b86952',.032,.052,'#2f7a49')
-  sillPot.traverse(c=>{if(c!==sillPot)c.userData.proxyVisual=true})
+  const sillPotModel=addPlant(k,sillPot,'flowers','#936752',13)
 
   // Right curtains (independent animated curtain panels)
   // The hardware is room-side of the sill and pot for the full travel.
@@ -164,13 +204,11 @@ function room(k:Kit) {
   const plantU=group(shelfUpper,'shelf_plant_upper',[.235,.012,-.01])
   plantU.userData.decoration=true
   plantU.userData.ownModel=true
-  foliage(k,plantU,[[[0,.075,0],[.06,.055,.06],0],[[-.028,.065,.01],[.04,.04,.04],-.4]],'#d8d2c6',.03,.05,'#2e7046')
-  plantU.traverse(c=>{if(c!==plantU)c.userData.proxyVisual=true})
+  const plantUModel=addPlant(k,plantU,'shelf','#a49b8d',27)
   const plantL=group(shelfLower,'shelf_plant_lower',[.255,.012,.01])
   plantL.userData.decoration=true
   plantL.userData.ownModel=true
-  foliage(k,plantL,[[[0,.065,0],[.055,.045,.055],0],[[.03,.025,.03],[.035,.045,.035],.5]],'#c9c1b2',.028,.046,'#388254')
-  plantL.traverse(c=>{if(c!==plantL)c.userData.proxyVisual=true})
+  const plantLModel=addPlant(k,plantL,'shelf','#7c786f',33)
 
   // Slim black floor lamp + large indoor plant in right wing
   // Keep the lamp shade ahead of the right curtain's entire travel envelope.
@@ -195,13 +233,7 @@ function room(k:Kit) {
 
   const bigPlant=group(env,'floor_plant',[1.64,-.76,-.22])
   bigPlant.userData.decoration=true
-  foliage(k,bigPlant,[
-    [[0,.62,0],[.22,.16,.18],.2],
-    [[-.11,.74,.03],[.18,.13,.15],-.45],
-    [[.10,.70,-.02],[.17,.14,.14],.45],
-    [[0,.82,-.04],[.16,.12,.16],.1],
-  ],'#2d303d',.11,.24,'#255c3c')
-  bigPlant.traverse(c=>{if(c!==bigPlant)c.userData.proxyVisual=true})
+  const bigPlantModel=addPlant(k,bigPlant,'floor','#444149',54)
   const wasteBin=addWasteBin(k,env)
   const bucket=group(env,'cleaning_bucket',[1.79,-.74,.086])
   bucket.userData.decoration=true
@@ -228,12 +260,6 @@ function room(k:Kit) {
   const padMat=new T.MeshStandardMaterial({color:'#1d2030',roughness:.90,metalness:.02})
   box(mat,[0,-.002,.063],[1.98,.004,.69],padMat,.002)
   box(mat,[0,0,.401],[1.96,.0004,.0014],trim)
-  const foldedCloth=group(mat,'folded_microfiber',[.86,.008,.336])
-  foldedCloth.userData.decoration=true;foldedCloth.rotation.y=-.14
-  box(foldedCloth,[0,0,0],[.129,.010,.086],'#43666d',.004)
-  box(foldedCloth,[.002,.007,-.003],[.123,.007,.081],'#5b8187',.003)
-  box(foldedCloth,[.002,.011,.034],[.112,.001,.0025],'#76999d')
-
   const bounce=haze(mat,[.03,.00015,-.08],1.58,.55,'#143bdd',.35,true)
   cord(desk,[[.053,.24,-.28],[.008,.083,-.31],[.24,.008,-.303],[.53,.008,-.36],[.734,.006,-.444],[.84,-.29,-.456]],.003,ink)
   cord(desk,[[-.218,.016,-.151],[-.146,.009,-.173],[-.076,.008,-.226],[-.092,.008,-.44],[-.1,-.13,-.457]],.003,ink)
@@ -274,7 +300,7 @@ function room(k:Kit) {
   light('#ff8d66',.6,[.93,.5,.12],1.18)
   return {
     wall,desk,mat,shelfUpper,shelfLower,leftPanels,rcLeft,rcRight,shapeLeft,shapeRightLeft,shapeRightRight,shadeMat,lampLight,
-    win,winSky,balc,balcSky,sillPot,plantU,plantL,bigPlant,wasteBin,gamingChair,
+    win,winSky,balc,balcSky,sillPot,plantU,plantL,bigPlant,plants:[sillPotModel,plantUModel,plantLModel,bigPlantModel],wasteBin,gamingChair,
     light:{key,hemi,wash,bounce,stack,notebook,lampLight,winSpill},
   }
 }

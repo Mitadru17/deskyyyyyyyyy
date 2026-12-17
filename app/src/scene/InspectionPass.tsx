@@ -7,7 +7,7 @@ import {inspectionPose,type InspectionId} from './inspectionPose'
 
 // During the handoff erase only the desk pass, exposing the print layout below
 // the transparent canvas. The original prop is drawn once with its own lights.
-function makePass(){
+function makePass(bottle:boolean){
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),new T.MeshBasicMaterial({
     transparent:true,depthWrite:false,depthTest:false,blending:T.CustomBlending,
     blendSrc:T.ZeroFactor,blendDst:T.OneMinusSrcAlphaFactor
@@ -15,11 +15,11 @@ function makePass(){
   const ortho=new T.OrthographicCamera(-1,1,1,-1,0,2)
   ortho.position.z=1
   const lights=new T.Group()
-  const key=new T.DirectionalLight('#fff4e2',2.95)
+  const key=new T.DirectionalLight('#fff4e2',bottle?1.85:2.95)
   key.position.set(2,3,3)
-  const rim=new T.DirectionalLight('#f79ece',3)
+  const rim=new T.DirectionalLight(bottle?'#89aebf':'#f79ece',bottle?1.25:3)
   rim.position.set(-2,1,-1)
-  lights.add(key,rim,new T.HemisphereLight('#f4f4ff','#a5a9ff',1.75))
+  lights.add(key,rim,new T.HemisphereLight('#f4f4ff','#a5a9ff',bottle?1.0:1.75))
   lights.children.forEach(light=>light.layers.set(1))
   return {quad,ortho,lights}
 }
@@ -29,7 +29,8 @@ export function InspectionPass({desk,focus,id,reduced}:Props){
   const {camera,size,invalidate}=useThree()
   const {mode,rotation,invalidateTurn,arrive}=focus
   const pose=useMemo(()=>inspectionPose(desk,id),[desk,id])
-  const pass=useMemo(makePass,[])
+  const bottle=id==='water_bottle'
+  const pass=useMemo(()=>makePass(bottle),[bottle])
   const layers=useMemo(()=>new Map<T.Object3D,number>(),[pose])
   const travel=useRef({t:0,last:0,done:false,yaw:0,pitch:0,refit:true})
   useLayoutEffect(()=>{
@@ -78,7 +79,7 @@ export function InspectionPass({desk,focus,id,reduced}:Props){
     pose.apply(camera,s.t,s)
     // Production GLBs can resolve after the lift starts.
     pose.node.traverse(o=>{if(!layers.has(o)){layers.set(o,o.layers.mask);o.layers.set(1)}})
-    const amount=T.MathUtils.smoothstep(s.t,.44,.84)
+    const amount=T.MathUtils.smoothstep(s.t,.44,.84)*(bottle?.56:1)
     const original=scene.background,auto=gl.autoClear,mask=camera.layers.mask
     try{
       gl.autoClear=false
