@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {addTechSpine,reservesCampus} from './techSpine'
 
 // Architectural studies, not a geospatial reconstruction. Jayanagar avenue
 // canopy and setbacks: TERI urban heat study, pp. 47–48. Pavement, planting
@@ -74,40 +75,41 @@ export function addBalconyDistrict(
         let floors=2+Math.floor(random()*6)+(depth>=1?(lot+ward)%3:0)-(mode===0?2:0)
         floors=Math.max(1,floors)
         const unit=.164+random()*.024, height=unit*floors, top=base+height, front=z+deep/2
+        const put:DistrictBox=reservesCampus(xx,z,wide,deep)?()=>{}:add
         const walls=stucco[(lot*23+ward+depth*3)%stucco.length]
         const shade=trim[(lot+ward*3+depth)%trim.length]
         const edge=xx+wide*.50
-        add(0,walls,xx,base+height/2,z,wide,height,deep)
-        add(0,shade,xx,top+.008,z,wide+.025,.018,deep+.021)
+        put(0,walls,xx,base+height/2,z,wide,height,deep)
+        put(0,shade,xx,top+.008,z,wide+.025,.018,deep+.021)
         if(mode%3!==2){
-          add(0,walls,xx,top+.022,front,wide+.019,.035,.012)
-          add(0,walls,xx+wide*.44,top+.022,z,.014,.035,deep)
-          add(0,shade,xx,top+.039,front,wide+.019,.007,.016)
+          put(0,walls,xx,top+.022,front,wide+.019,.035,.012)
+          put(0,walls,xx+wide*.44,top+.022,z,.014,.035,deep)
+          put(0,shade,xx,top+.039,front,wide+.019,.007,.016)
         }
         if(mode===3||mode===5){
-          add(0,shade,xx+wide*.21,top+.093,z-.020,wide*.34,.166,deep*.59)
-          add(0,walls,xx+wide*.21,top+.176,z-.020,wide*.38,.017,deep*.64)
+          put(0,shade,xx+wide*.21,top+.093,z-.020,wide*.34,.166,deep*.59)
+          put(0,walls,xx+wide*.21,top+.176,z-.020,wide*.38,.017,deep*.64)
         }else{
-          add(0,walls,xx-wide*.13,top+.054,z-.034,wide*.33,.089,deep*.36)
-          add(0,shade,xx-wide*.13,top+.103,z-.034,wide*.35,.011,deep*.41)
+          put(0,walls,xx-wide*.13,top+.054,z-.034,wide*.33,.089,deep*.36)
+          put(0,shade,xx-wide*.13,top+.103,z-.034,wide*.35,.011,deep*.41)
         }
         if(depth<2||lot%3===0){
           const tankX=xx+wide*.20, tankZ=z-deep*.19
-          add(2,mode%2?'#484949':'#756751',tankX,top+.066,tankZ,.044,.066,.044)
-          if(depth===0)add(2,'#989283',tankX,top+.101,tankZ,.046,.007,.046)
+          put(2,mode%2?'#484949':'#756751',tankX,top+.066,tankZ,.044,.066,.044)
+          if(depth===0)put(2,'#989283',tankX,top+.101,tankZ,.046,.007,.046)
         }
         const dark=glass[(lot+depth+ward)%glass.length]
         const close=depth===0||depth===1
         const frontage=mode%5===0&&depth<=1
         const deepWindows=close?3:2
         if(frontage){
-          add(0,'#74706a',xx,base+.065,front+.004,wide*.88,.123,.012)
-          add(0,'#884c3d',xx,base+.122,front+.026,wide*.89,.020,.074)
+          put(0,'#74706a',xx,base+.065,front+.004,wide*.88,.123,.012)
+          put(0,'#884c3d',xx,base+.122,front+.026,wide*.89,.020,.074)
           for(const k of [-1,1]){
-            add(3,k>0?'#c2a273':'#aa8764',xx+k*wide*.21,base+.065,front+.010,wide*.30,.090,.006)
-            add(0,'#777968',xx+k*.016,base+.043,front+.018,.006,.080,.006)
+            put(3,k>0?'#c2a273':'#aa8764',xx+k*wide*.21,base+.065,front+.010,wide*.30,.090,.006)
+            put(0,'#777968',xx+k*.016,base+.043,front+.018,.006,.080,.006)
           }
-          add(0,'#aa8d72',xx,base+.015,front+.065,wide*.85,.010,.130)
+          put(0,'#aa8d72',xx,base+.015,front+.065,wide*.85,.010,.130)
         }
         // Far buildings keep depth and evening windows but drop tiny rail/lintel
         // repeats well below a screen pixel. The district has no GLB fetches.
@@ -115,25 +117,27 @@ export function addBalconyDistrict(
           const y=base+unit*(f+.60)
           if(close&&f>0&&(mode===1||mode===4||mode===6)){
             const bay=xx+(mode===4?-.12:.16)*wide
-            add(0,shade,bay,y-unit*.29,front+.024,wide*.67,.019,.054)
-            add(0,walls,bay,y-unit*.19,front+.046,wide*.62,.025,.008)
-            add(0,'#585c60',bay,y-unit*.075,front+.046,wide*.64,.004,.010)
+            put(0,shade,bay,y-unit*.29,front+.024,wide*.67,.019,.054)
+            put(0,walls,bay,y-unit*.19,front+.046,wide*.62,.025,.008)
+            put(0,'#585c60',bay,y-unit*.075,front+.046,wide*.64,.004,.010)
           }
           for(let n=0;n<deepWindows;n++){
             const wx=xx+((n+.5)/deepWindows-.5)*wide*.88, ww=(mode%3===1?.48:.60)*wide/deepWindows
             const open=random()<(depth>1?.11:.19)
-            if(close)add(0,shade,wx,y,front+.003,ww*1.18,.073,.005)
-            add(open?3:0,open?'#bc9d7a':dark,wx,y+.001,front+.006,ww,.056,.003)
-            if(close&&mode%3===0)add(0,'#b9ae99',wx,y,front+.009,.0027,.057,.001)
+            if(close)put(0,shade,wx,y,front+.003,ww*1.18,.073,.005)
+            put(open?3:0,open?'#bc9d7a':dark,wx,y+.001,front+.006,ww,.056,.003)
+            if(close&&mode%3===0)put(0,'#b9ae99',wx,y,front+.009,.0027,.057,.001)
           }
-          if(close)for(const side of [-1,1])add((f+lot)%7===2?3:0,dark,
+          if(close)for(const side of [-1,1])put((f+lot)%7===2?3:0,dark,
             xx+side*wide*.501,y,z+deep*.10,.007,.060,deep*.23)
-          if(mode===2&&close)add(0,shade,edge-wide*.12,y+unit*.31,front+.013,wide*.20,.015,.028)
+          if(mode===2&&close)put(0,shade,edge-wide*.12,y+unit*.31,front+.013,wide*.20,.015,.028)
         }
         x+=plot+.021+random()*.057;lot++
       }
     }
   }
+
+  addTechSpine(add,ground)
 
   // Foreground houses on this side of the traffic lane only at the edges.
   // Slight screening at either end keeps the view open along the main street.

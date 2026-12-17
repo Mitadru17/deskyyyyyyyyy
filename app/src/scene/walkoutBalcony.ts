@@ -31,29 +31,43 @@ export function addWalkoutBalcony(k:Kit,wall:T.Group){
   }))
   balcSky.name='balcony_sky'
   balcSky.userData.roomExtent=true
-  const grain=paint(128,128,c=>{
-    c.fillStyle='#d2c8b8';c.fillRect(0,0,128,128)
+  const grain=paint(256,256,c=>{
+    c.fillStyle='#c7c1b5';c.fillRect(0,0,256,256)
     const rand=randomSequence(283)
-    for(let i=0;i<1450;i++){
-      c.fillStyle=i%3?'rgba(53,48,41,.16)':'rgba(253,240,220,.28)'
-      c.fillRect(rand()*128,rand()*128,.3+rand()*1.2,.3+rand()*1.1)
+    for(let i=0;i<3800;i++){
+      c.fillStyle=i%3?'rgba(53,48,41,.19)':'rgba(253,240,220,.34)'
+      c.fillRect(rand()*256,rand()*256,.4+rand()*1.7,.3+rand()*1.4)
     }
   })
-  const stone=new T.MeshStandardMaterial({color:'#8d8374',map:grain,roughness:.94,envMapIntensity:.24})
-  const grout=new T.MeshStandardMaterial({color:'#403c38',roughness:.96})
-  const stucco=new T.MeshStandardMaterial({color:'#afa496',roughness:.89})
+  const stone=new T.MeshStandardMaterial({color:'#948e82',map:grain,bumpMap:grain,bumpScale:.0014,roughness:.89,envMapIntensity:.24})
+  const grout=new T.MeshStandardMaterial({color:'#5d584e',roughness:.92})
+  const stucco=new T.MeshStandardMaterial({color:'#a9a296',roughness:.92})
   const steel=new T.MeshStandardMaterial({color:'#34363a',roughness:.68,metalness:.24,envMapIntensity:.28})
-  const guardPaint=new T.MeshStandardMaterial({color:'#242824',roughness:.79,metalness:.12,envMapIntensity:.18})
-  const teak=new T.MeshStandardMaterial({color:'#8b6447',roughness:.74})
+  const guardPaint=new T.MeshStandardMaterial({color:'#323637',roughness:.67,metalness:.28,envMapIntensity:.27})
+  const teak=new T.MeshStandardMaterial({color:'#79614d',roughness:.77})
   const rimY=floor-.45, topY=head-.45
   const ext=(name:string,x:number,y:number,z:number,w:number,h:number,d:number,mat:T.Material,r=0)=>{
     const mesh=box(balc,[x,y,z],[w,h,d],mat,r); mesh.name=name;mesh.userData.roomExtent=true;return mesh
   }
   ext('balcony_threshold',0,rimY+.007,.222,width,.022,.088,stone,.002)
+  // The smooth strip is the sill saddle; the walking deck reads as separate
+  // split-stone slabs rather than a single mapped ramp.
+  for(const z of [.197,.205,.213])
+    ext('balcony_sill_drain_groove',0,rimY+.018,z,width-.038,.001,.0018,grout)
+  ext('balcony_sill_drip_edge',0,rimY-.006,.176,width,.011,.009,steel,.001)
   ext('balcony_terrace_slab',0,rimY-.049,-.115,width+.094,.087,.706,stucco,.004)
   ext('balcony_terrace_deck',0,rimY-.002,-.116,width+.037,.017,.670,stone,.002)
   for(let n=0;n<5;n++)ext('balcony_grout_joint',0,rimY+.007,.165-n*.125,width+.032,.0015,.0018,grout)
-  for(const x of [-width/4,width/4])ext('balcony_grout_joint',x,rimY+.007,-.118,.0018,.0015,.663,grout)
+  for(let row=0;row<5;row++){
+    const z=.103-row*.125
+    for(const x of row%2?[-width/3,0,width/3]:[-width/6,width/6])
+      ext('balcony_grout_joint',x,rimY+.007,z,.0018,.0015,.124,grout)
+  }
+  // A recessed service drain sits inside the front guard, below eye height.
+  ext('balcony_drain_recess',.29,rimY+.007,-.389,.096,.003,.04,grout,.001)
+  for(let n=0;n<8;n++)
+    ext('balcony_drain_grille_slit',.251+n*.011,rimY+.009,-.389,.003,.001,.035,steel)
+  ext('balcony_under_slab_drip',0,rimY-.087,-.453,width+.063,.004,.011,grout,.001)
 
   // Short reveals frame a walk-through opening, not a deep vertical surface across the sightline.
   for(const x of [-width/2-.021,width/2+.021])ext('balcony_portal_jamb',x,(rimY+topY)/2,.195,.042,topY-rimY,.105,stucco,.002)
@@ -68,7 +82,10 @@ export function addWalkoutBalcony(k:Kit,wall:T.Group){
     const x=-(width+.05)/2+n*(width+.05)/11
     const end=n===0||n===11
     ext('balcony_guard_picket',x,(yGuard+rimY+.049)/2,zGuard,end?.021:.008,.914,end?.018:.007,guardPaint,.001)
-    if(end)ext('balcony_guard_anchor',x,rimY+.014,zGuard,.046,.010,.033,guardPaint,.002)
+    if(end){
+      ext('balcony_guard_anchor',x,rimY+.014,zGuard,.046,.010,.033,guardPaint,.002)
+      for(const side of [-1,1])ext('balcony_guard_anchor_bolt',x+side*.013,rimY+.020,zGuard,.0045,.003,.0045,steel,.001)
+    }
   }
   for(const x of [-(width+.07)/2,(width+.07)/2]){
     ext('balcony_guard_return',x,yGuard,-.126,.019,.022,.634,guardPaint,.002)
@@ -81,7 +98,13 @@ export function addWalkoutBalcony(k:Kit,wall:T.Group){
   planter.matrixAutoUpdate=false
   planter.matrix.set(ps,0,-rake*ps,planter.position.x,0,ps,0,planter.position.y,
     0,0,ps/depthScale,planter.position.z,0,0,0,1)
-  k.cyl(planter,[0,.009,0],.115,.018,'#725044',28).name='unglazed drainage saucer'
+  const clay=k.cyl(planter,[0,.009,0],.115,.018,'#665047',32)
+  clay.name='unglazed drainage saucer'
+  for(const x of [-.043,.043])
+    k.box(planter,[x,.004,.005],[.048,.008,.102],'#4f4540',.002).name='saucer foot'
+  // A very small contact tone anchors the pot without a large painted shadow.
+  const contact=k.haze(planter,[0,.001,0],.273,.273,'#2c2825',.47,true)
+  contact.userData.excludeFit=true
   const ceramic=group(planter,'planted ceramic',[0,.017,0])
   addPlant(k,ceramic,'floor','#957367',119)
   planter.traverse(obj=>{obj.userData.roomExtent=true})

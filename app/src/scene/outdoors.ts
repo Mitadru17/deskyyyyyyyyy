@@ -1,6 +1,8 @@
 import { BALCONY_STREET_LEVEL, BALCONY_STREET_SETBACK } from './walkoutBalcony'
 import {createBirdMesh} from './windowBird'
 import {addBalconyDistrict,makeCityGrade} from './balconyDistrict'
+import {createTechCommute} from './techSpine'
+import {createBengaluruStreetDetails} from './bengaluruStreetDetails'
 import * as T from 'three'
 import type { Desk } from '../scene'
 import type { DayPhase, WeatherCondition, WeatherSnapshot } from '../env/weatherProvider'
@@ -577,6 +579,7 @@ function createStreetTraffic(parent:T.Group){
     mesh.userData.decoration=true;mesh.frustumCulled=false
     root.add(mesh)
   }
+  const commute=createTechCommute(parent,BALCONY_STREET_LEVEL,BALCONY_ROAD_Z,BALCONY_STREET_SETBACK)
   let travel=0, last=0
   const span=4.38
   const set=(mesh:T.InstancedMesh,i:number,c:string,x:number,y:number,z:number,w:number,h:number,d:number)=>{
@@ -589,6 +592,11 @@ function createStreetTraffic(parent:T.Group){
       if(active&&animated&&last)travel+=Math.min(.16,(now-last)/1000)
       last=active&&animated?now:0
       root.visible=active
+      // Reuse the existing lane clocks and slot the larger vehicles into
+      // genuine gaps in the flow, so the street never stacks their meshes.
+      commute.update(active,phase,span,
+        cars[1].start+.63-travel*laneSpeed[1]/span,
+        cars[0].start-.071+travel*laneSpeed[0]/span)
       if(!active)return
       const night=phase==='night'
       bodyMat.color.set(night?'#727b91':phase==='dusk'?'#9f8a7e':'#c6c4ba')
@@ -612,7 +620,7 @@ function createStreetTraffic(parent:T.Group){
       if(chassis.instanceColor)chassis.instanceColor.needsUpdate=true
       if(details.instanceColor)details.instanceColor.needsUpdate=true
     },
-    dispose(){parent.remove(root);chassis.dispose();details.dispose();box.dispose();bodyMat.dispose();trimMat.dispose()},
+    dispose(){commute.dispose();parent.remove(root);chassis.dispose();details.dispose();box.dispose();bodyMat.dispose();trimMat.dispose()},
   }
 }
 
@@ -669,6 +677,7 @@ export function createOutdoors(desk: Desk) {
   const winVista = createVista(win, false, maps)
   const balcVista = createVista(balc, true, maps)
   const traffic=createStreetTraffic(balc)
+  const street=createBengaluruStreetDetails(balc,BALCONY_STREET_LEVEL,BALCONY_STREET_SETBACK)
   const winRain = createRainField(0.46, 0.78, 42, -0.07)
   win.add(winRain.lines)
   const balcRain = createRainField(0.32, 0.74, 28, -0.04)
@@ -692,6 +701,7 @@ export function createOutdoors(desk: Desk) {
     const balconyActive=!!opts.balconyFocus&&opts.balconyOpen&&!opts.hidden
     fitBalconySky(balconyActive?opts.balconySkyCamera:undefined)
     balcVista.setFocused(balconyActive)
+    street.update(balconyActive,snap.dayPhase)
     const key = snap.dayPhase + '|' + snap.condition
     if (key !== lastKey) {
       const previous = lastKey
@@ -802,7 +812,7 @@ export function createOutdoors(desk: Desk) {
   return {
     update,
     dispose() {
-      winVista.dispose(); balcVista.dispose();traffic.dispose()
+      winVista.dispose(); balcVista.dispose();traffic.dispose();street.dispose()
       maps.leaf.dispose();maps.plaster.dispose()
       winRain.geo.dispose(); winRain.mat.dispose()
       balcRain.geo.dispose(); balcRain.mat.dispose()
