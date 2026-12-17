@@ -6,3 +6,19 @@
   .room-actions button{min-height:44px}
   .room-actions-focused .room-focus-title{grid-column:1/-1}
 }
+@media(max-width:500px){.room-actions:not(.room-actions-focused){grid-template-columns:repeat(3,minmax(0,1fr))}}
+.remote-detail{flex-basis:100%;display:grid;gap:3px;max-width:min(290px,100%);margin:0;padding:7px 10px;color:#eef3ff;background:#121b2eeb;border:1px solid #bad0f087;border-radius:8px;font:500 12px/1.3 system-ui}
+.remote-detail strong{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#b9d2f3}
+
+/* Keep the physical room dominant; the secondary controls resemble a small dock. */
+.room-actions{max-width:calc(100% - 2 * var(--edge));padding:5px;border-radius:12px;background:#172332e6;border:1px solid #96c6ed62;box-shadow:0 7px 24px #05071370}
+.room-actions button{min-height:37px;border-width:1px;border-radius:7px;color:#ecf1fe;background:#26364b;border-color:#899cb771;font:650 11px/1.1 system-ui}
+.room-actions button[aria-pressed=true]{background:#c9e3fc;color:#141c24;border-color:#eaeeff}
+.room-actions button:focus-visible{outline:2px solid #bfdef9;outline-offset:1px}
+.room-focus-title{background:none;font:700 12px/1.2 system-ui}
+@media(max-width:700px){
+  .room-actions:not(.room-actions-focused){display:flex;right:var(--edge);left:var(--edge);justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;overscroll-behavior-inline:contain;padding-bottom:6px}
+  .room-actions:not(.room-actions-focused)>button{flex:0 0 auto;white-space:nowrap;min-height:43px}
+  .room-actions-focused{display:flex;justify-content:flex-start;flex-wrap:wrap;left:var(--edge);right:var(--edge)}
+  .room-actions-focused button{min-height:44px}
+}

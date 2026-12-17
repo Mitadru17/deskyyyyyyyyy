@@ -1,5 +1,6 @@
 import { BALCONY_STREET_LEVEL, BALCONY_STREET_SETBACK } from './walkoutBalcony'
 import {createBirdMesh} from './windowBird'
+import {addBalconyDistrict,makeCityGrade} from './balconyDistrict'
 import * as T from 'three'
 import type { Desk } from '../scene'
 import type { DayPhase, WeatherCondition, WeatherSnapshot } from '../env/weatherProvider'
@@ -193,10 +194,10 @@ function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof v
   materials[1].map=maps.leaf
   materials[1].alphaTest=.35
   materials[1].side=T.DoubleSide
-  // The right canopy keeps its existing single instanced draw. Each card
-  // bends from its attached lower edge, with a shared gust and spatial lag.
+  // Both canopies retain one instanced draw each. The shader is identical,
+  // but each viewport has its own wind clock and visibility gate.
   const wind={value:0},gust={value:0}
-  if(!balcony){
+  {
     materials[1].onBeforeCompile=shader=>{
       shader.uniforms.windowWind=wind;shader.uniforms.windowGust=gust
       shader.vertexShader='uniform float windowWind; uniform float windowGust;\n'+shader.vertexShader.replace(
@@ -210,6 +211,20 @@ function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof v
             transformed.y+=windowGust*tip*0.093*sin(windowWind*2.4+phase+position.x*2.1);
           #endif`)
     }
+  }
+  const aerial={value:new T.Color()}, districtFocus={value:0}, ambientLift={value:0}
+  if(balcony)for(const material of materials){
+    const original=material.onBeforeCompile
+    material.onBeforeCompile=(shader,renderer)=>{
+      original(shader,renderer)
+      shader.uniforms.aerialCity=aerial; shader.uniforms.districtFocus=districtFocus;shader.uniforms.ambientLift=ambientLift
+      shader.vertexShader='varying float districtDepth;\n'+shader.vertexShader.replace('#include <project_vertex>',
+        '#include <project_vertex>\n districtDepth=-mvPosition.z;')
+      shader.fragmentShader='uniform vec3 aerialCity; uniform float districtFocus; uniform float ambientLift; varying float districtDepth;\n'+shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        'outgoingLight=mix(outgoingLight*(1.+districtFocus*ambientLift),aerialCity,smoothstep(3.9,9.95,districtDepth)*.89*districtFocus);\n #include <opaque_fragment>')
+    }
+    material.customProgramCacheKey=()=>material===materials[1]?'balcony-wind-and-aerial-v2':'balcony-aerial-v2'
   }
   const geos = [box,crown,tube,box]
   const instances:{matrix:T.Matrix4;color:T.Color}[][] = names.map(()=>[])
@@ -231,13 +246,22 @@ function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof v
   const ground=balcony ? BALCONY_STREET_LEVEL : -1.05
   const roadZ=balcony?BALCONY_ROAD_Z:-.98
   const roadWidth=balcony?.46:.37
+  const grade=balcony?makeCityGrade(root,ground):null
+  const seatedGround=balcony?new T.Mesh(box,materials[0]):null
+  if(seatedGround){
+    seatedGround.name='balcony_original_room_view_ground'
+    seatedGround.userData.decoration=seatedGround.userData.excludeFit=true
+    seatedGround.position.set(-2,ground-.068,-2.26)
+    seatedGround.scale.set(17,.125,5.55)
+    // The previous color factor was supplied as instanceColor. The shared
+    // material below shades the preserved room-view cube equivalently.
+    seatedGround.material=materials[0].clone()
+    root.add(seatedGround)
+  }
+  if(grade)grade.mesh.visible=false
   // A continuous piece of land, not the bottom part of the sky card. Its near
   // edge sits behind the room envelope; beyond the road, real lots meet it.
   if(balcony){
-    // The oblique balcony lens can see far beyond the staged row to the
-    // left. Give that entire visible fan grade, with the nearer apron
-    // connecting back to the building below the threshold.
-    add(0,'#878173',-2,ground-.068,-2.26,17,.125,5.55)
     add(0,'#545a60',-1.80,ground,roadZ,13.4,.010,roadWidth)
   }else{
     add(0,'#878173',.27,ground-.065,-1.27,10.5,.119,2.37)
@@ -482,13 +506,16 @@ function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof v
       }
     }
   }
+  const seatedCounts=instances.map(list=>list.length)
+  const meshes:T.InstancedMesh[]=[]
+  if(balcony)addBalconyDistrict(add,ground,roadZ,random(14932),bough)
   for (const [i,list] of instances.entries()){
     const mesh=new T.InstancedMesh(geos[i],materials[i],list.length)
     mesh.name=names[i]; mesh.userData.decoration=true
     list.forEach(({matrix,color},j)=>{mesh.setMatrixAt(j,matrix);mesh.setColorAt(j,color)})
-    mesh.computeBoundingSphere();root.add(mesh)
+    mesh.computeBoundingSphere();mesh.count=seatedCounts[i];meshes.push(mesh);root.add(mesh)
   }
-  const target=materials.map(()=>new T.Color()), light=new T.Color()
+  const target=materials.map(()=>new T.Color()), light=new T.Color(), groundTint=new T.Color('#878173')
   return {
     setPalette(p: ReturnType<typeof skyPalette>, phase: DayPhase, immediate: boolean) {
       const daylight = phase==='day'
@@ -496,9 +523,24 @@ function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof v
       target[1].set(p.tree).lerp(light.set(p.bot),daylight?.72:.23)
       target[2].copy(target[0])
       target[3].set(p.city).lerp(light.set(p.litWin),daylight?.56:Math.max(.82,p.litAlpha))
+      if(grade){
+        ambientLift.value=phase==='night'?.34:phase==='dusk'?.12:0
+        aerial.value.set(p.mid).lerp(light.set(p.bot),phase==='night'?.26:.42)
+        grade.soil.value.set('#878173').multiply(target[0])
+      }
       if(immediate)materials.forEach((m,i)=>m.color.copy(target[i]))
     },
-    tick(dt:number){materials.forEach((m,i)=>m.color.lerp(target[i],1-Math.exp(-dt*3)))},
+    tick(dt:number){
+      materials.forEach((m,i)=>m.color.lerp(target[i],1-Math.exp(-dt*3)))
+      if(seatedGround)seatedGround.material.color.copy(materials[0].color).multiply(groundTint)
+    },
+    setFocused(on:boolean){
+      if(!grade||!seatedGround||Boolean(districtFocus.value)===on)return
+      districtFocus.value=on?1:0
+      grade.mesh.visible=on
+      seatedGround.visible=!on
+      meshes.forEach((mesh,i)=>{mesh.count=on?instances[i].length:seatedCounts[i]})
+    },
     breeze(dt:number,strength:number){
       if(strength)wind.value+=dt
       gust.value=strength
@@ -506,6 +548,7 @@ function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof v
     dispose(){
       parent.remove(root)
       for(const mesh of root.children)if(mesh instanceof T.InstancedMesh)mesh.dispose()
+      grade?.dispose();seatedGround?.material.dispose()
       box.dispose();crown.dispose();tube.dispose();materials.forEach(m=>m.dispose())
     },
   }
@@ -646,7 +689,9 @@ export function createOutdoors(desk: Desk) {
     snap: WeatherSnapshot,
     opts: { reduced: boolean; rightOpen: boolean; balconyOpen: boolean; hidden: boolean; balconyFocus?:boolean; windowFocused?:boolean; rightVisible?:boolean; balconySkyCamera?:T.PerspectiveCamera },
   ) {
-    fitBalconySky(opts.balconyFocus&&opts.balconyOpen?opts.balconySkyCamera:undefined)
+    const balconyActive=!!opts.balconyFocus&&opts.balconyOpen&&!opts.hidden
+    fitBalconySky(balconyActive?opts.balconySkyCamera:undefined)
+    balcVista.setFocused(balconyActive)
     const key = snap.dayPhase + '|' + snap.condition
     if (key !== lastKey) {
       const previous = lastKey
@@ -673,6 +718,7 @@ export function createOutdoors(desk: Desk) {
     const animateWeather = !opts.reduced && !opts.hidden
     const rightActive=animateWeather&&opts.rightOpen&&(opts.rightVisible??true)
     winVista.breeze(dt,rightActive&&(opts.windowFocused||snap.dayPhase!=='night'||rainy)?(rainy?1.24:snap.dayPhase==='night'?.73:1):0)
+    balcVista.breeze(dt,animateWeather&&balconyActive?(rainy?1.22:.87):0)
     traffic.update(now,snap.dayPhase,!!opts.balconyFocus&&opts.balconyOpen&&!opts.hidden,animateWeather)
 
     // Exterior rain particles only

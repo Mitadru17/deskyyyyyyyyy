@@ -144,5 +144,7 @@ main[data-lit=false]{background:#05050a}
   color:var(--ink);font:700 12px monospace;text-transform:uppercase;padding:5px 7px;box-shadow:2px 2px var(--ink)}
 .actions .alternate.sit-down{display:block;min-width:112px;min-height:44px}
 [data-phase=seat_ready] canvas{cursor:pointer}
-.cloth-key{position:absolute;left:var(--edge);bottom:12px;z-index:3;padding:4px 12px;background:var(--paper);color:var(--ink)}
-.cloth-key:not(:focus-visible){width:1px;height:1px;min-height:0;padding:0;overflow:hidden;clip-path:inset(50%);pointer-events:none}
+.cloth-controls{position:absolute;left:var(--edge);bottom:12px;z-index:3;display:flex;gap:5px}
+.cloth-controls button{padding:4px 9px;background:var(--paper);color:var(--ink)}
+.stage:has(.cloth-controls[data-cloth-view=true]) .wipe-cue,
+.stage:has(.cloth-controls[data-cloth-view=true]) .waste-cue{visibility:hidden}

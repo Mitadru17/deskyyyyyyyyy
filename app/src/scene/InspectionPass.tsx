@@ -6,6 +6,7 @@ import type {Desk} from '../scene'
 import {bindKeyboardCaps,onKeyMotion} from './keyboardCaps'
 import {mousePulse,onMouseMotion} from './mouseInput'
 import {inspectionPose,type InspectionId} from './inspectionPose'
+import {bindEarbudExplode,isEarbudExpanded,onEarbudMotion,setEarbudExpanded,setEarbudRigLoaded} from './earbudExplode'
 
 // During the handoff erase only the desk pass, exposing the print layout below
 // the transparent canvas. The original prop is drawn once with its own lights.
@@ -35,6 +36,12 @@ export function InspectionPass({desk,focus,id,reduced}:Props){
   const pass=useMemo(()=>makePass(bottle),[bottle])
   const layers=useMemo(()=>new Map<T.Object3D,number>(),[pose])
   const visual=useRef<T.Object3D|undefined>(undefined)
+  const earbuds=useRef<ReturnType<typeof bindEarbudExplode>>(null)
+  useLayoutEffect(()=>{
+    if(id!=='earbuds')return
+    const detach=onEarbudMotion(invalidate)
+    return ()=>{detach();earbuds.current?.reset();earbuds.current=null;setEarbudExpanded(false);setEarbudRigLoaded(false)}
+  },[id,invalidate])
   const keyboard=useRef<ReturnType<typeof bindKeyboardCaps>|null>(null)
   useLayoutEffect(()=>{
     if(id!=='keyboard')return
@@ -88,6 +95,11 @@ export function InspectionPass({desk,focus,id,reduced}:Props){
     if(loaded!==visual.current){
       visual.current=loaded
       if(id==='keyboard'&&loaded)keyboard.current=bindKeyboardCaps(loaded)
+      if(id==='earbuds'){
+        earbuds.current?.reset()
+        earbuds.current=loaded?bindEarbudExplode(loaded):null
+        setEarbudRigLoaded(!!earbuds.current)
+      }
       pose.visibleBounds()
       s.refit=true
     }
@@ -98,6 +110,7 @@ export function InspectionPass({desk,focus,id,reduced}:Props){
     }
     pose.apply(camera,s.t,s)
     if(keyboard.current?.update(now,reduced))invalidate()
+    if(earbuds.current?.update(now,mode==='focused'&&isEarbudExpanded(),reduced))invalidate()
     if(id==='mouse'&&mode==='focused'&&!reduced){
       const pulse=mousePulse(now)
       if(pulse){

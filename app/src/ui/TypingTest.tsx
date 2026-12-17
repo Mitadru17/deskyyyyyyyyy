@@ -1,14 +1,13 @@
-import {useEffect,useLayoutEffect,useRef,useState} from 'react'
+import {useEffect,useRef,useState} from 'react'
 import {grossWpm,releaseKeys,tapKey} from '../scene/keyboardCaps'
 import {TypingLeaderboard} from './TypingLeaderboard'
 
 export function TypingTest(){
   const [value,setValue]=useState('')
   const [wpm,setWpm]=useState(0)
-  const [boardScore,setBoardScore]=useState<number|null>(null)
+  const [run,setRun]=useState(0)
   const [alreadyPosted,setAlreadyPosted]=useState(false)
-  const leaderboard=useRef<HTMLButtonElement>(null)
-  const restoreLeaderboard=useRef(false)
+  const board=useRef<HTMLDivElement>(null)
   const count=useRef({start:0,last:0,characters:0,text:''})
   const input=useRef<HTMLInputElement>(null)
   const physical=useRef(false)
@@ -21,17 +20,11 @@ export function TypingTest(){
     const timer=setInterval(update,250)
     return ()=>{clearInterval(timer);releaseKeys()}
   },[])
-  useLayoutEffect(()=>{
-    if(boardScore===null&&restoreLeaderboard.current){
-      restoreLeaderboard.current=false
-      leaderboard.current?.focus()
-    }
-  },[boardScore])
   const reset=()=>{
     count.current={start:0,last:0,characters:0,text:''}
-    setValue('');setWpm(0);setAlreadyPosted(false);releaseKeys();input.current?.focus()
+    setValue('');setWpm(0);setAlreadyPosted(false);setRun(x=>x+1);releaseKeys();input.current?.focus()
   }
-  return <><section className="typing-test" aria-label="Keyboard speed test" inert={boardScore!==null}>
+  return <section className="typing-test keyboard-workbench" aria-label="Keyboard speed test" tabIndex={0}>
     <div className="typing-title"><strong>FREE TYPE</strong><output aria-label="Words per minute">{wpm} <small>WPM</small></output></div>
     <div className="typing-controls"><input ref={input} aria-label="Type anything to measure WPM" value={value}
       placeholder="Type anything…" autoComplete="off" autoCapitalize="none" spellCheck={false}
@@ -64,8 +57,9 @@ export function TypingTest(){
       <button type="button" onClick={reset}>Reset</button>
     </div>
     <div className="typing-test-footer"><small>Any text counts. Five characters = one word.</small>
-      <button type="button" ref={leaderboard} onClick={()=>setBoardScore(wpm)}>Leaderboard</button></div>
-  </section>{boardScore!==null&&<TypingLeaderboard wpm={boardScore} alreadyPosted={alreadyPosted}
-    onPosted={()=>setAlreadyPosted(true)}
-    onClose={()=>{restoreLeaderboard.current=true;setBoardScore(null)}}/>}</>
+      <button type="button" onClick={()=>board.current?.scrollIntoView({block:'start',behavior:'auto'})}>Scores ↓</button></div>
+    <div className="typing-board-dock" ref={board}>
+      <TypingLeaderboard key={run} wpm={wpm} alreadyPosted={alreadyPosted} onPosted={()=>setAlreadyPosted(true)}/>
+    </div>
+  </section>
 }

@@ -12,9 +12,11 @@ test('physical paper props keep stable hits and the bin has an actual open cavit
   try{
     const {createScene}=await server.ssrLoadModule('/src/scene.ts')
     const {fit,pick}=await server.ssrLoadModule('/src/view.ts')
+    const {papers}=await server.ssrLoadModule('/src/state/boot.ts')
+    const {minibarClothHome}=await server.ssrLoadModule('/src/scene/wipeCloth.ts')
     const desk=createScene()
     desk.mode('setup')
-    for(const id of ['trash_01','trash_02','trash_03']){
+    for(const id of papers){
       const group=desk.objects.get(id)
       assert.equal(group.userData.id,id)
       assert(desk.setup.includes(group))
@@ -29,7 +31,7 @@ test('physical paper props keep stable hits and the bin has an actual open cavit
     assert(!opening.isMesh)
     assert.equal(opening.userData.dropRadius,.101)
     const at=opening.getWorldPosition(new T.Vector3())
-    assert(at.distanceTo(new T.Vector3(1.50,-.495,.047))<1e-5)
+    assert(at.distanceTo(new T.Vector3(1.65,-.495,.103))<1e-5)
     const pickThroughMouth=new T.Raycaster(at.clone().add(new T.Vector3(.004,.20,.003)),new T.Vector3(0,-1,0))
     const [first]=pickThroughMouth.intersectObject(bin,true)
     assert.equal(first.object.name,'deep dark open interior')
@@ -37,32 +39,23 @@ test('physical paper props keep stable hits and the bin has an actual open cavit
     for(const [w,h] of [[1440,900],[390,844]]){
       const camera=new T.PerspectiveCamera()
       const points=fit(camera,desk,w,h)
-      for(const id of ['trash_01','trash_02','trash_03']){
+      for(const id of papers){
         const {x,y}=points[id]
         assert.equal(pick(desk,camera,2*x/w-1,1-2*y/h),id,`${w}×${h}, ${id} center hit`)
       }
       const p=at.clone().project(camera)
       console.log('Stock camera bin mouth NDC',`${w}×${h}`,p.toArray().map(x=>+x.toFixed(3)).join(', '))
     }
-    // At the close seated composition the hanging cloth has room to be grabbed.
+    const home=minibarClothHome(desk.root)
+    const minibar=desk.root.getObjectByName('lounge_minibar')
+    const local=minibar.worldToLocal(home.clone())
+    assert(local.y>.721&&local.y<.75,'one cloth rests just above the real minibar top')
+    assert(Math.abs(local.x)<.35&&Math.abs(local.z)<.21)
     for(const [w,h] of [[900,514],[390,447],[360,435]]){
       const camera=new T.PerspectiveCamera()
-      const points=fit(camera,desk,w,h,true)
-      const home=new T.Vector3(-.55,-.087,.472),p=home.clone().project(camera)
-      const px=(1+p.x)*w/2,py=(1-p.y)*h/2
-      assert(px>28&&px<w-28&&py>28&&py<h-28,'cloth hook visible with a grab margin')
-      const ray=new T.Raycaster()
-      ray.setFromCamera(new T.Vector2(p.x,p.y),camera)
-      const distance=camera.position.distanceTo(home)
-      const blocking=ray.intersectObject(desk.root,true).find(hit=>{
-        if(hit.distance>=distance-.01)return false
-        for(let item=hit.object;item;item=item.parent)if(!item.visible||item.userData.decoration)return false
-        return true
-      })
-      assert(!blocking,'no prop occludes the cloth hook')
-      for(const id of ['trash_01','trash_02','trash_03','switch_room','laptop']){
-        assert(Math.hypot(px-points[id].x,py-points[id].y)>30,'cloth does not overlap '+id)
-      }
+      fit(camera,desk,w,h,true)
+      const projected=at.clone().project(camera)
+      assert(Math.abs(projected.x)<.9&&Math.abs(projected.y)<.95,'new bin mouth remains reachable while seated')
     }
     desk.dispose()
   }finally{

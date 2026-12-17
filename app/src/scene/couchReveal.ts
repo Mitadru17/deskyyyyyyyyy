@@ -2,7 +2,7 @@ import * as T from 'three'
 import {group,type Kit} from '../kit'
 
 export const COUCH_NAME='two_seat_linen_sofa'
-const REMOTE_NAME='couch_hidden_tv_remote'
+export const REMOTE_NAME='couch_hidden_tv_remote'
 export const COUCH_SEAT='couch_right_seat_cushion'
 export const COUCH_BACK='couch_right_back_cushion'
 export const COUCH_REVEAL_MS=680
@@ -95,6 +95,9 @@ export function createCouchReveal(root:T.Object3D){
     return changed
   }
 
+  function powerHit(ray:T.Raycaster){
+    return !!remote?.visible&&ray.intersectObject(remote,true)[0]?.object.name==='power button'
+  }
   function pick(ray:T.Raycaster){
     if(!sofa||!remote)return false
     const hit=ray.intersectObject(sofa,true).find(h=>{
@@ -110,5 +113,5 @@ export function createCouchReveal(root:T.Object3D){
   }
 
   reset()
-  return {set,reset,update,pick,open:()=>to===1}
+  return {set,reset,update,pick,powerHit,open:()=>to===1}
 }

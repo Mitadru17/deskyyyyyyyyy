@@ -83,7 +83,7 @@ export function lighting(desk:Desk){
     rgb.push({mat:o.material,color:o.material.color.clone(),accessory:isAccessory(o.userData.accessoryAccent)?o.userData.accessoryAccent:undefined})
   })
   const tracks=new Map<string,{from:number,to:number,value:number,start:number}>()
-  const roomSwitches=(['switch_room','switch_laptop','switch_monitors'] as const).map(id=>
+  const roomSwitches=(['switch_room','switch_laptop','switch_monitors','switch_tablet'] as const).map(id=>
     (desk.root.getObjectByName(id) as T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>|undefined)?.material)
   const palette=Object.fromEntries(Object.entries(MOODS).map(([id,c])=>[id,{
     key:new T.Color(c.keyColor),pink:new T.Color(c.pinkAccent),cyan:new T.Color(c.cyanAccent),
@@ -167,7 +167,7 @@ export function lighting(desk:Desk){
     wash.material.opacity=.62*bank*(1+(bright-1)*0.35*moodWeight)
     bounce.material.opacity=.30*bank
     green.color.set('#54f2a4').multiplyScalar(lap)
-    const rgbLevel=fade('rgb',p.tablet)*(0.25+(bright-0.25)*1.1)
+    const rgbLevel=fade('rgb',s.phase==='explore'||p.tablet)*(0.25+(bright-0.25)*1.1)
     const {pink:pinkCol,cyan:cyanCol}=palette[mood]
     for(const {mat,color,accessory} of rgb){
       const tint=accessory&&accessories[accessory]
@@ -223,6 +223,7 @@ export function lighting(desk:Desk){
     roomSwitches[0]?.color.setScalar(.95)
     roomSwitches[1]?.color.setScalar(p.laptop?.95:.17)
     roomSwitches[2]?.color.setScalar(p.monitor?.95:.17)
+    roomSwitches[3]?.color.setScalar(p.tablet?.95:.17)
     return moving
   }
   return {update,shadowGeometryChanged:()=>curtainsMoving,dispose(){

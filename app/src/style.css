@@ -129,3 +129,14 @@ dialog::backdrop{background:#080815cf}
 .room-actions button{border:2px solid var(--ink);background:var(--paper);color:var(--ink);padding:0 8px;font-size:12px}
 .room-actions button[aria-pressed=true]{background:var(--lime)}
 @media(max-width:500px){.room-actions{left:var(--edge);display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Quiet projected affordances; retain the full clickable target around each dot. */
+.stage .pin,.stage .pin[data-switch=true],.stage .pin.current{background:transparent;border:0;box-shadow:none;outline:none}
+.pin-dot,.guided-dot{display:block;border-radius:50%;width:8px;height:8px;background:#fff;box-shadow:0 0 0 1px #242632,0 0 0 4px #ffffff40}
+.pin.current .pin-dot,.pin:focus-visible .pin-dot{box-shadow:0 0 0 1px #2a2f3e,0 0 0 6px #ffffff62,0 0 15px 5px #ffffff60}
+.guided-dot{width:10px;height:10px;margin:auto}
+/* Balcony needs the whole lens on a phone, not the letterboxed seated desk. */
+main.live[data-balcony-view=true]>.stage{inset:0}
+main.live[data-balcony-view=true]>footer{pointer-events:none}
+main.live[data-balcony-view=true]>footer button{pointer-events:auto}
+@media(max-width:500px){main.live[data-balcony-view=true] .edition{max-width:100%;padding:4px 0}.settings-toggle{border-radius:12px}}

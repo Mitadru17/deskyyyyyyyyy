@@ -47,3 +47,17 @@
   .keyboard-leaderboard{left:var(--margin);right:var(--margin);width:auto;top:max(64px,calc(env(safe-area-inset-top) + 53px));box-shadow:4px 4px 0 var(--inked)}
   .typing-test-footer small{max-width:none}
 }
+
+/* Single keyboard workbench: scroll down from the live typing field to scores. */
+.inspector[data-story=keyboard] .keyboard-workbench{max-height:min(27vh,230px);overflow:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-gutter:stable;scroll-padding:8px}
+.keyboard-workbench .typing-board-dock{margin-top:18px;padding-top:9px;border-top:1px solid #fff5}
+.keyboard-workbench .keyboard-leaderboard{position:static;inset:auto;width:auto;max-width:none;box-shadow:none;display:block;overflow:visible}
+.keyboard-workbench .keyboard-leaderboard-scroll{overflow:visible;padding:10px;scrollbar-gutter:auto}
+.keyboard-workbench .keyboard-leaderboard-head{padding:8px 10px}
+.keyboard-workbench .keyboard-leaderboard-head h3{font-size:24px}
+.keyboard-workbench .keyboard-leaderboard p,.keyboard-workbench .keyboard-leaderboard time{color:var(--inked)}
+@media(max-width:700px),(max-aspect-ratio:1/1){.inspector[data-story=keyboard] .keyboard-workbench{max-height:min(28vh,260px);min-height:109px}}
+.keyboard-workbench .keyboard-leaderboard-head{position:sticky;top:0;z-index:1}
+@media(max-aspect-ratio:1/1) and (min-height:541px){
+  main[data-story=keyboard] .inspector .story-notes h2{top:15.5dvh;margin:0;font-size:min(8vw,4.2dvh);line-height:.95}
+}

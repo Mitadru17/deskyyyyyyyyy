@@ -43,7 +43,7 @@ test('Ordered switches and boot timers. No early power, repeated events or stale
 })
 test('Unique coverage, protected objects, malformed cells and independent 65% threshold',()=>{
   assert.equal(threshold,188)
-  for(const id of ['monster_can','watch','switch_laptop','trash_04','__proto__']){
+  for(const id of ['monster_can','watch','switch_laptop','trash_06','__proto__']){
     assert.equal(step(room,'REMOVE_TRASH',{id}),room)
     assert.equal(boot(room,wipe(id)),room)
   }
@@ -74,7 +74,7 @@ test('Atomic skip from every active stage, replay isolation and completed resume
     assert.deepEqual(remaining(skipped),{trash:0,dust:0})
     const replay=step(skipped,'REPLAY_SETUP')
     assert.equal(replay.phase,'blackout')
-    assert.deepEqual(remaining(replay),{trash:3,dust:3})
+    assert.deepEqual(remaining(replay),{trash:papers.length,dust:3})
     assert(!Object.values(power(replay)).some(Boolean))
     assert.equal(step(replay,'BLACKOUT_DONE',{token:ready.token}),replay)
   }

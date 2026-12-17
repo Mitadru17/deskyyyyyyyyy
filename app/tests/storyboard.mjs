@@ -5,7 +5,7 @@ import {writeFile} from 'node:fs/promises'
 
 const dir='../evidence/phase-3/boot/v01/'
 const selected=[
-  ['03-dark','Room switch'],['04-dirty','Three papers, three screens'],
+  ['03-dark','Room switch'],['04-dirty','Five papers, three screens'],
   ['05-partial','First laptop wipe'],['06-clean','Desk cleared'],
   ['08-legion','Laptop on'],['12-complete','Bank and tablet on']
 ]

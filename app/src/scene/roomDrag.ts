@@ -4,7 +4,7 @@ const FLOOR=-.74
 const limits={minX:-3.39,maxX:3.59,minZ:-.36,maxZ:4.52}
 const SOFA='two_seat_linen_sofa'
 const CUSHION='room_sofa_accent_cushion'
-const furniture=[SOFA,'desk','bedroom_bed','bedside_walnut_table','studio_reference_shelf','left_wall_coffee_station','gaming_chair','lounge_minibar','media_cabinet','floor_plant','obj_floor_lamp','cleaning_bucket','waste_bin']
+const furniture=[SOFA,'desk','bedroom_bed','bedside_walnut_table','studio_reference_shelf','left_wall_coffee_station','gaming_chair','lounge_minibar','media_cabinet','tv_lamp_left','tv_lamp_right','floor_plant','obj_floor_lamp','cleaning_bucket','waste_bin']
 const movable=[['slouched_olive_bean_bag',.36],['upright_russet_bean_bag',.35],[CUSHION,.15]] as const
 const floorPlane=new T.Plane(new T.Vector3(0,1,0),-FLOOR)
 type Footprint={minX:number,maxX:number,minZ:number,maxZ:number}
@@ -51,8 +51,8 @@ const visible=(object:T.Object3D)=>{
 }
 
 export function mountRoomDrag(root:T.Object3D,camera:T.Camera,canvas:HTMLCanvasElement,{
-  enabled,invalidate,accent,reduced,inspectBeanbag
-}:{enabled:()=>boolean,invalidate:()=>void,accent:()=>void,reduced:boolean,inspectBeanbag?:(name:string)=>void}){
+  enabled,invalidate,accent,reduced,inspectBeanbag,cushionOnly=false
+}:{enabled:()=>boolean,invalidate:()=>void,accent:()=>void,reduced:boolean,inspectBeanbag?:(name:string)=>void,cushionOnly?:boolean}){
   const props=movable.flatMap(([name,radius])=>{
     const node=root.getObjectByName(name)
     return node?[{node,radius,pillow:name===CUSHION}]:[]
@@ -77,7 +77,7 @@ export function mountRoomDrag(root:T.Object3D,camera:T.Camera,canvas:HTMLCanvasE
     ray.setFromCamera(cursor,camera)
   }
   function pick(){
-    const candidates=props.filter(item=>visible(item.node)&&!settling.some(s=>s.grip.item===item))
+    const candidates=props.filter(item=>(!cushionOnly||item.pillow)&&visible(item.node)&&!settling.some(s=>s.grip.item===item))
     const hit=ray.intersectObjects(candidates.map(item=>item.node),true).find(h=>visible(h.object)
       &&!(h.object instanceof T.Mesh&&h.object.material instanceof T.MeshBasicMaterial&&h.object.material.transparent))
     if(!hit)return

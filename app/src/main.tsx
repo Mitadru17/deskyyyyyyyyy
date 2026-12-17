@@ -1,3 +1,4 @@
+import {RoomPreferences,type RoomActionPanel} from './ui/RoomPreferences'
 import {CeilingAccentPanel} from './ui/CeilingAccentPanel'
 import {isAccessory} from './state/accessoryColors'
 import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
@@ -69,6 +70,9 @@ function App(){
   const [hovered,hover]=useState<Id|null>(null)
   const [labels,showLabels]=useState(false)
   const [roomView,setRoomView]=useState(false)
+  const [settingsOpen,setSettingsOpen]=useState(false)
+  const [roomActions,setRoomActions]=useState<RoomActionPanel|null>(null)
+  const sitAtDesk=useCallback(()=>{setRoomFocus(null);setRoomView(false);hover(null);choose(null)},[])
   const [ceilingControls,setCeilingControls]=useState(false)
   const [roomFocus,setRoomFocus]=useState<RoomFocus|null>(null)
   const [balconyView,setBalconyView]=useState(false)
@@ -81,7 +85,7 @@ function App(){
   const main=useRef<HTMLElement>(null)
   const fail=useCallback(()=>{setWebgl(false);hover(null)},[])
   const ready=webgl?!!points.laptop:staticReady
-  const {state,send,reduced,motion,saved,reset,setLighting,setRgbIntensity,setAccessoryColor,setCeilingAccent,toggleRoomLight,setRoomLightOn,toggleLamp,toggleRightCurtain,toggleBalcony,setMusicVolume,toggleSfxMuted}=useBoot(ready,webgl)
+  const {state,send,reduced,motion,saved,reset,setQuality,setLighting,setRgbIntensity,setAccessoryColor,setCeilingAccent,toggleRoomLight,setRoomLightOn,toggleLamp,toggleRightCurtain,toggleBalcony,setMusicVolume,toggleSfxMuted}=useBoot(ready,webgl)
   const sit=useCallback(()=>send({type:'SEAT_DOWN'}),[send])
   const audio=useSyncExternalStore(audioEngine.subscribe,audioEngine.getSnapshot)
   const weather=useSyncExternalStore(weatherStore.subscribe,weatherStore.getSnapshot)
@@ -146,27 +150,24 @@ function App(){
       hover(null);choose(null);dialog.current?.close()
       audioEngine.playSfx('lamp');toggleLamp();return
     }
+    if(explore&&id==='switch_room'){
+      hover(null);choose(null);dialog.current?.close();audioEngine.playSfx('switch');toggleRoomLight();return
+    }
     if((roomView||balconyView||windowView)&&id!=='left_curtain'&&id!=='right_curtain')return
     if(explore){
       if(screen.shelvesOpen&&screen.mode==='focused'&&!screen.story&&!screen.utility){
         hover(null);choose(id);screen.open(id)
         return
       }
-      if(id==='switch_laptop'||id==='switch_monitors'){
+      if(id==='switch_laptop'||id==='switch_monitors'||id==='switch_tablet'){
         if(screen.active)return
         hover(null);choose(null);dialog.current?.close()
         audioEngine.playSfx('switch')
-        send({type:id==='switch_laptop'?'TOGGLE_LAPTOP':'TOGGLE_BANK'})
+        send({type:id==='switch_laptop'?'TOGGLE_LAPTOP':id==='switch_tablet'?'TOGGLE_TABLET':'TOGGLE_BANK'})
         return
       }
       if(isDisplay(id)&&!lit[id]){
-        setHint('Use the '+(id==='laptop'?'laptop switch':'monitor bank switch')+' to power this display.')
-        return
-      }
-      if(id==='switch_room'){
-        hover(null);choose(id);dialog.current?.close()
-        audioEngine.playSfx('switch')
-        toggleRoomLight()
+        setHint('Use the '+(id==='laptop'?'laptop switch':id==='tablet'?'tablet power button':'monitor bank switch')+' to power this display.')
         return
       }
       if(id==='right_curtain'){
@@ -245,6 +246,7 @@ function App(){
   function hintLabel(id:Id){
     if(id==='switch_room')return 'Toggle room light ↗'
     if(id==='switch_laptop')return lit.laptop?'Turn laptop off ↗':'Turn laptop on ↗'
+    if(id==='switch_tablet')return lit.tablet?'Turn tablet off ↗':'Turn tablet on ↗'
     if(id==='switch_monitors')return lit.monitor?'Turn displays off ↗':'Turn displays on ↗'
     if(isDisplay(id)&&!lit[id])return 'Powered off'
     if(id==='floor_lamp')return 'Toggle lamp ↗'
@@ -264,7 +266,7 @@ function App(){
     data-poster={screen.posterFocus??undefined}
     data-room-view={roomView} data-room-focus={roomFocus??undefined} data-zone={screen.zone} data-shelves={screen.shelvesOpen}
     data-screen={screen.mode} data-phase={phase} data-bank={state.bank}
-    data-laptop-powered={lit.laptop} data-bank-powered={lit.monitor} data-mood={saved.preferences.lighting} data-room-light={effectiveRoomLight} data-lamp-on={saved.preferences.lampOn}
+    data-laptop-powered={lit.laptop} data-bank-powered={lit.monitor} data-tablet-powered={lit.tablet} data-mood={saved.preferences.lighting} data-room-light={effectiveRoomLight} data-lamp-on={saved.preferences.lampOn}
     data-right-curtain={saved.preferences.rightCurtainOpen?'open':'closed'}
     data-window-view={windowView} data-balcony-view={balconyView} data-balcony={saved.preferences.balconyOpen?'open':'closed'}
     data-weather={weather.condition} data-day-phase={weather.dayPhase}
@@ -272,6 +274,7 @@ function App(){
     {explore&&<>
       <header><h1>MURY <span>/ ROOM ARCHIVE</span></h1>
         <div className="edition">
+          <button type="button" className="balcony-toggle room-view-toggle settings-toggle" onClick={()=>setSettingsOpen(true)}>Settings</button>
           {webgl&&<button type="button" className="balcony-toggle room-view-toggle"
             aria-pressed={saved.preferences.lampOn} onClick={()=>locate('floor_lamp')}>{saved.preferences.lampOn?'Floor lamp off':'Floor lamp on'}</button>}
           {webgl&&roomView&&!roomFocus&&!balconyView&&!windowView&&<button type="button"
@@ -302,11 +305,12 @@ function App(){
           brightness={saved.preferences.rgbIntensity} roomLightOn={saved.preferences.roomLightOn} lampOn={saved.preferences.lampOn} accessories={saved.preferences.accessories} ceilingAccent={saved.preferences.ceilingAccent}
           rightCurtainOpen={saved.preferences.rightCurtainOpen} balconyOpen={saved.preferences.balconyOpen}
           speakerPlaying={audio.actualPlaying} speakerVolume={audio.volume} weather={weather} onVolumeSave={setMusicVolume}
+          quality={saved.preferences.quality} exposeRoomActions={setRoomActions} sitAtDesk={sitAtDesk}
           reduced={reduced} send={send} project={setPoints} choose={locate} sit={sit} hover={hover} fail={fail}/>
       </Suspense></Recovery>:<div className={'still-image'+(broken?' schematic':'')}>
         {!broken&&<img className="fallback" src={'/'+image+'.png'} onLoad={()=>setStaticReady(true)}
           onError={()=>{setBroken(true);setStaticReady(true)}} alt="Laptop to the left, stacked monitors in the middle and tablet at the front"/>}
-        {!broken&&image==='off'&&[...papers,...masks].map(id=>{
+        {!broken&&image==='off'&&(Object.keys(clips) as (keyof typeof clips)[]).map(id=>{
           const dirty=id in state.tiles?state.tiles[id as typeof masks[number]].size<threshold:!state.removed.has(id as Paper)
           return dirty&&<span key={id} className="cutout" aria-hidden="true" style={{clipPath:clips[id]}}/>
         })}
@@ -329,7 +333,7 @@ function App(){
           className={'pin'+(enabled?' shown':'')+(labels?' mapped':'')+(active===id?' current':'')}
           style={{left:point.x,top:point.y}} onClick={()=>locate(id)}
           onPointerEnter={e=>{if(e.pointerType==='mouse')hover(id)}} onPointerLeave={()=>hover(null)}>
-          {number}</button>
+          <span className="pin-dot" aria-hidden="true"/></button>
       })}
     </section>
     <Ticket state={state} hint={hint} live={webgl}/>
@@ -384,11 +388,15 @@ function App(){
     </dialog>
     </>}
     {hydrationToast&&<div className="hydration-toast" role="status" style={{position:'fixed',right:24,bottom:92,zIndex:6,background:'#131d21',color:'#62eaff',border:'2px solid #62eaff',padding:'10px 14px',display:'flex',gap:10,alignItems:'center'}}>
-      <span>Hydrate. Then one more draft.</span>
+      <span>Time for a water break.</span>
       <button onClick={()=>setHydrationToast(false)} style={{background:'#62eaff',color:'#11141a',padding:'0 10px',minHeight:36}}>Dismiss</button>
     </div>}
     {screen.shelvesOpen&&screen.mode==='focused'&&!screen.story&&!screen.utility&&<ShelfBar onPick={locate} onExit={screen.exit} onVolumeSave={setMusicVolume}/>}
     {screen.posterFocus&&screen.mode==='focused'&&<PosterBar posterId={screen.posterFocus} exit={screen.exit} fallback={!webgl}/>}
+    {settingsOpen&&<RoomPreferences close={()=>setSettingsOpen(false)} quality={saved.preferences.quality} setQuality={setQuality}
+      reduceMotion={saved.preferences.motion==='reduced'} toggleMotion={motion}
+      sound={!saved.preferences.sfxMuted} toggleSound={toggleSfxMuted} ceilingOn={effectiveRoomLight} toggleCeiling={toggleRoomLight}
+      lampOn={saved.preferences.lampOn} toggleLamp={toggleLamp} actions={webgl?roomActions:null}/>}
     {ceilingControls&&<CeilingAccentPanel value={saved.preferences.ceilingAccent} onChange={setCeilingAccent} close={()=>setCeilingControls(false)}/>}
     {screen.story&&<Inspector id={screen.story} focus={screen} reduced={reduced} live={webgl}/>}
     {screen.display&&<DesktopScreen display={screen.display} mode={screen.mode} rect={screen.rect} exit={screen.exit} reduced={reduced}/>}

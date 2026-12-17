@@ -16,9 +16,9 @@ export type Story={
 const draft={kind:'story',approvalStatus:'draft',media:null,approvedURL:null,date:null,credit:null,license:null} as const
 
 export const stories:Record<StoryId,Story>={
-  perfume:{...draft,facts:[],id:'perfume',label:'Wonderland / Perfume',headline:['The little','things.'],
+  perfume:{...draft,facts:[],id:'perfume',label:'Vesper No. 17 / Perfume',headline:['The little','things.'],
     body:'Some details are just for me.\nThis is one of them.',
-    theme:'fashion',sourceNote:'Phase 1 perfume study and 03_PERSONAL_STORIES.md. Draft for review.'},
+    theme:'fashion',sourceNote:'Original MURY Vesper No. 17 study. Story draft for review.'},
   headphones:{...draft,facts:[],id:'headphones',label:'Headphones / Audio',headline:['In my own','world.'],
     body:'When I’m editing, the sound matters as much to me as the picture.',
     theme:'sleeve',badge:'SIDE A ✳',sourceNote:'Adapted from the headphones entry in 03_PERSONAL_STORIES.md. Draft for review.'},

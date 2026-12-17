@@ -11,6 +11,7 @@ import { addDeskEphemera } from './scene/deskEphemera'
 import { CEILING_WASH } from './scene/ceilingAccent'
 import { addMinibar } from './scene/minibar'
 import { addMediaSetup } from './scene/mediaSetup'
+import { addTvLamps } from './scene/tvLamps'
 import { addCoffeeStation } from "./scene/coffeeStation"
 import { addEditorialWall } from './scene/editorialWall'
 import { addBedroom } from './bedroom'
@@ -88,6 +89,7 @@ function room(k:Kit) {
   const ceilingLight=addCeilingLight(k,env)
   addMinibar(k,env)
   addMediaSetup(k,env)
+  addTvLamps(k,env)
   addCoffeeStation(k,env)
 
   const wash=haze(wall,[.07,.38,.002],1.81,1.5,'#273cff',.77)
@@ -317,7 +319,7 @@ function workstations(k:Kit,env:ReturnType<typeof room>) {
       box(panel,[0,-chin,.00155],[w*.91,.00115,.00065],'#414452',.0003).castShadow=false
     }else box(panel,[w*.46,-h/2-.004,0],[.006,.0015,.001],cyan,0,'lit')
   }
-  function power(id:'switch_room'|'switch_laptop'|'switch_monitors',parent:T.Group,pos:Vec,tilt:number,r:number){
+  function power(id:'switch_room'|'switch_laptop'|'switch_monitors'|'switch_tablet',parent:T.Group,pos:Vec,tilt:number,r:number){
     const p=object(id,parent,pos,[0,0,.007])
     p.rotation.x=tilt
     const plate=cyl(p,[0,0,.003],r,.006,trim)
@@ -382,6 +384,7 @@ function workstations(k:Kit,env:ReturnType<typeof room>) {
   const tab=object('tablet',seat,[0,.07815,0],[0,0,.001])
   tab.rotation.x=-.31
   display('tablet',tab,.23,.141,.011)
+  power('switch_tablet',tab,[.128,-.028,.010],0,.010)
   markProxy(box(stand,[0,.073,-.012],[.045,.016,.044],trim,.003))
   markProxy(box(stand,[0,.016,.052],[.155,.011,.014],black,.004))
   contact(mat,.555,.175,.35,.23)

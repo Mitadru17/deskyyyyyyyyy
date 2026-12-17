@@ -34,13 +34,30 @@ export function dropAtOpening(pointer:Vector2, opening:Vector3, radius:number,w:
 type Lift={
   pointer:number|null,id:Paper,node:Object3D,parent:Object3D,rest:Vector3,rotation:Euler,
   plane:Plane,offset:Vector3,goal:Vector3,point:Vector2,origin:Vector2,contact?:Object3D,
+  travelY:number
   drop?:{from:Vector3,start:number,rim?:Vector3,rotation:Euler}
+}
+
+// Route at tabletop-safe height until directly over the open mouth. The reverse
+// path lifts first, travels level, and settles only at its original contact point.
+export function litterFlight(from:Vector3,to:Vector3,height:number,t:number,drop:boolean,out:Vector3){
+  if(t>=1)return out.copy(to)
+  const step=(a:number,b:number)=>MathUtils.smoothstep(t,a,b)
+  const traverse=step(.18,drop?.58:.75)
+  out.lerpVectors(from,to,traverse)
+  out.y=MathUtils.lerp(from.y,height,step(0,.18))
+  if(t>=(drop?.58:.75)){
+    const land=drop?MathUtils.clamp((t-.58)/.42,0,1)**2:step(.75,1)
+    out.y=MathUtils.lerp(height,to.y,land)
+  }
+  return out
 }
 
 export function mountLitterDrag(desk:Desk,camera:Camera,canvas:HTMLCanvasElement,{
   invalidate,remove,reduced
 }:{invalidate:()=>void,remove:(id:Paper)=>void,reduced:boolean}){
   const ray=new Raycaster(), restWorld=new Vector3(), motion=new Vector3()
+  const binHover=new Vector3(), settledInside=new Vector3()
   const opening=desk.root.getObjectByName('waste_bin_opening')
   let active:Lift|undefined, frame=0, last=0
   const dropping:Lift[]=[], settled:Lift[]=[]
@@ -71,7 +88,9 @@ export function mountLitterDrag(desk:Desk,camera:Camera,canvas:HTMLCanvasElement
     if(item){
       const {node,rotation,goal,contact}=item
       const blend=reduced?1:1-Math.exp(-Math.max(0,Math.min(80,now-last))/37)
-      node.position.lerp(goal,blend)
+      if(!reduced&&node.position.y<item.travelY-.008)
+        node.position.y=MathUtils.lerp(node.position.y,item.travelY,blend)
+      else node.position.lerp(goal,blend)
       node.rotation.x=MathUtils.lerp(node.rotation.x,rotation.x-.13,blend)
       node.rotation.z=MathUtils.lerp(node.rotation.z,rotation.z+.10,blend)
       if(contact)contact.visible=false
@@ -84,20 +103,14 @@ export function mountLitterDrag(desk:Desk,camera:Camera,canvas:HTMLCanvasElement
       const {node,drop,rotation,id}=item
       if(!drop)continue
       const t=reduced?1:Math.min(1,(now-drop.start)/(drop.rim?460:230))
+      const destination=drop.rim??item.rest
+      litterFlight(drop.from,destination,item.travelY,t,!!drop.rim,node.position)
       if(drop.rim){
-        if(t<.43){
-          const u=t/.43
-          node.position.lerpVectors(drop.from,drop.rim,u*u*(3-2*u))
-          node.position.y+=.13*Math.sin(Math.PI*u)
-        }else{
-          const u=(t-.43)/.57
-          node.position.copy(drop.rim)
-          node.position.y-=.19*u*u
-        }
-        node.rotation.set(drop.rotation.x+1.5*t,drop.rotation.y+.85*t,drop.rotation.z-.55*t)
+        // Don't tumble over the table; a short flutter only after reaching the rim.
+        const spin=MathUtils.smoothstep(t,.47,.94)
+        node.rotation.set(drop.rotation.x+1.25*spin,drop.rotation.y+.72*spin,drop.rotation.z-.47*spin)
       }else{
-        const ease=1-(1-t)**3
-        node.position.lerpVectors(drop.from,item.rest,ease)
+        const ease=MathUtils.smoothstep(t,.75,1)
         node.rotation.set(MathUtils.lerp(drop.rotation.x,rotation.x,ease),
           MathUtils.lerp(drop.rotation.y,rotation.y,ease),MathUtils.lerp(drop.rotation.z,rotation.z,ease))
       }
@@ -118,13 +131,17 @@ export function mountLitterDrag(desk:Desk,camera:Camera,canvas:HTMLCanvasElement
     const near=aimed(pointer,touch)
     if(guide)guide.material.opacity=near?.95:.35
     if(near&&opening){
-      const rim=opening.getWorldPosition(motion).add(new Vector3(0,.13,0))
-      item.goal.copy(item.parent.worldToLocal(rim))
+      opening.getWorldPosition(binHover)
+      item.goal.copy(item.parent.worldToLocal(binHover))
+      item.goal.y=item.travelY
     }else{
       ray.setFromCamera(pointer,camera)
       if(ray.ray.intersectPlane(item.plane,motion)&&motion.distanceToSquared(camera.position)<32){
         motion.addScaledVector(item.offset,1-Math.min(1,item.point.distanceTo(item.origin)*7))
         item.goal.copy(item.parent.worldToLocal(motion))
+        // At far pointer angles stay on the front work surface, not behind the displays.
+        item.goal.z=Math.max(item.rest.z-.065,item.goal.z)
+        item.goal.y=item.travelY
       }
     }
     schedule()
@@ -134,12 +151,13 @@ export function mountLitterDrag(desk:Desk,camera:Camera,canvas:HTMLCanvasElement
     if(active||dropping.some(item=>item.id===id)||!opening||!node?.visible||!node.parent)return false
     const parent=node.parent, rest=node.position.clone()
     node.getWorldPosition(restWorld)
-    const plane=new Plane(new Vector3(0,1,0),-restWorld.y-.105)
+    const liftHeight=.10
+    const plane=new Plane(new Vector3(0,1,0),-restWorld.y-liftHeight)
     ray.setFromCamera(ndc,camera)
     if(!ray.ray.intersectPlane(plane,motion))return false
     const offset=new Vector3(restWorld.x-motion.x,0,restWorld.z-motion.z)
-    active={pointer,id,node,parent,rest,rotation:node.rotation.clone(),plane,offset,
-      point:ndc.clone(),origin:ndc.clone(),goal:rest.clone().add(new Vector3(0,.105,0)),contact:node.getObjectByName('trash_contact')}
+    active={pointer,id,node,parent,rest,rotation:node.rotation.clone(),plane,offset,travelY:rest.y+liftHeight,
+      point:ndc.clone(),origin:ndc.clone(),goal:rest.clone().add(new Vector3(0,liftHeight,0)),contact:node.getObjectByName('trash_contact')}
     if(guide)guide.visible=true
     move(ndc)
     canvas.dataset.draggingLitter='true'
@@ -162,7 +180,7 @@ export function mountLitterDrag(desk:Desk,camera:Camera,canvas:HTMLCanvasElement
     const follows=point&&point.distanceToSquared(new Vector2(carried.x,carried.y))<.0625
     const aboveRim=point&&(aimed(point,touch)||follows&&aimed(new Vector2(carried.x,carried.y),touch))
     const rim=aboveRim&&openingWorld
-      ?item.parent.worldToLocal(openingWorld).add(new Vector3(0,.055,0)):undefined
+      ?item.parent.worldToLocal(settledInside.copy(openingWorld)).add(new Vector3(0,-.158,0)).clone():undefined
     if(guide)guide.visible=false
     active=undefined
     item.pointer=null

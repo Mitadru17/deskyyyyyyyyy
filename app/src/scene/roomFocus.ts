@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {editorialPrints,type EditorialPrint} from './editorialWall'
-import {COUCH_NAME} from './couchReveal'
+import {COUCH_NAME,REMOTE_NAME} from './couchReveal'
 
 export const beanbagModels={
   beanbag_olive:'slouched_olive_bean_bag',
@@ -8,10 +8,12 @@ export const beanbagModels={
 } as const
 export type BeanbagFocus=keyof typeof beanbagModels
 export const isBeanbagFocus=(id:RoomFocus|null):id is BeanbagFocus=>id==='beanbag_olive'||id==='beanbag_russet'
-export type RoomFocus='tv'|'console'|'minibar'|'couch'|'jerseys'|BeanbagFocus|EditorialPrint
+export const jerseyFocuses=['jerseys','jersey_milan','jersey_neymar'] as const
+export type RoomFocus='tv'|'console'|'minibar'|'couch'|'remote'|'coffee'|'books'|'bed'|typeof jerseyFocuses[number]|BeanbagFocus|EditorialPrint
 export {editorialPrints}
 export const roomFocusLabels={
-  tv:'Television',console:'PS5',minibar:'Minibar',couch:'Couch',jerseys:'Football jerseys',
+  tv:'Television',console:'PS5',minibar:'Minibar',couch:'Couch',remote:'TV remote',coffee:'Coffee station',books:'Reference shelf',bed:'Bed',
+  jerseys:'Ronaldo / Real Madrid',jersey_milan:'Kaká / AC Milan',jersey_neymar:'Neymar / Santos',
   beanbag_olive:'Olive beanbag',beanbag_russet:'Russet beanbag',
   room_poster_01:'Afterimage',room_poster_02:'Blue Hour',room_poster_03:'Counterform',
   room_poster_04:'Field Notes',room_poster_05:'Soft Circuit',room_poster_06:'No. 06',
@@ -20,7 +22,9 @@ export const isRoomPoster=(id:RoomFocus|null):id is EditorialPrint=>!!id&&id.sta
 
 type Extent=[number,number]
 const mounts={
-  tv:'media_tv_replaceable',console:'media_console_replaceable',minibar:'lounge_minibar',couch:COUCH_NAME,jerseys:'room_football_jerseys',
+  tv:'media_tv_replaceable',console:'media_console_replaceable',minibar:'lounge_minibar',remote:REMOTE_NAME,couch:COUCH_NAME,
+  jerseys:'real_madrid',jersey_milan:'ac_milan',jersey_neymar:'santos',
+  coffee:'left_wall_coffee_station',books:'studio_reference_shelf',bed:'bedroom_bed',
 } as const
 const blockers=['gaming_chair',COUCH_NAME,'desk','interior rear wall'] as const
 const front=new T.Vector3(0,0,1),right=new T.Vector3(1,0,0)
@@ -61,7 +65,7 @@ export function createRoomFocusPicker(root:T.Object3D){
     let distance=Infinity
     for(const record of models){
       if(!drawn(record.node))continue
-      const hit=ray.intersectObject(record.node,true).find(h=>drawn(h.object))
+      const hit=ray.intersectObject(record.node,true).find(h=>drawn(h.object)&&!(h.object instanceof T.Mesh&&h.object.material instanceof T.MeshBasicMaterial&&h.object.material.transparent))
       if(hit&&hit.distance<distance){distance=hit.distance;id=record.id}
     }
     for(const record of paper){
@@ -82,7 +86,7 @@ export function createRoomFocusPicker(root:T.Object3D){
     const far=ray.far
     ray.far=Math.max(ray.near,distance-.012)
     try{
-      if(ray.intersectObjects(id==='couch'?couchOccluders:occluders,true).some(h=>drawn(h.object)))return null
+      if(ray.intersectObjects(id==='couch'?couchOccluders:id==='remote'?occluders.filter(node=>node.name!==COUCH_NAME):occluders,true).some(h=>drawn(h.object)))return null
     }finally{ray.far=far}
     return id
   }
@@ -95,7 +99,7 @@ export function setRoomFocus(camera:T.PerspectiveCamera,root:T.Object3D,id:RoomF
   const node=root.getObjectByName(
     isRoomPoster(id)?id:id==='tv'?'media_tv_screen':mounts[id],
   )
-  if(!node)return false
+  if(!node||(id==='remote'&&!drawn(node)))return false
   node.updateWorldMatrix(true,true)
   const centre=node.getWorldPosition(new T.Vector3())
   const normal=front.clone().transformDirection(node.matrixWorld)
@@ -103,24 +107,36 @@ export function setRoomFocus(camera:T.PerspectiveCamera,root:T.Object3D,id:RoomF
   let positions:T.Vector3[],distance:number,side=0,lift=0
   const extent=plateSize(node)
   if(extent){
-    distance=id==='tv'?1.70:.77
+    const isJersey=jerseyFocuses.some(kit=>kit===id)
+    distance=id==='tv'?1.70:isJersey?(w/h<1.12?1.04:.98):.77
     const [x,y]=extent.map(v=>v*.51)
-    positions=[[-x,-y],[x,-y],[x,y],[-x,y]].map(([a,b])=>node.localToWorld(new T.Vector3(a,b,0)))
+    positions=[[-x,-y],[x,-y],[x,y],[-x,y]].map(([a,b])=>node.localToWorld(new T.Vector3(a,b,isJersey?.089:0)))
   }else if(id==='minibar'){
     centre.copy(node.localToWorld(new T.Vector3(-.06,.44,.09)))
     positions=corners(new T.Vector3(-.46,.006,-.225),new T.Vector3(.41,.905,.61)).map(v=>node.localToWorld(v))
     distance=1.46;side=.16;lift=.19
-  }else if(id==='jerseys'){
+  }else if(id==='coffee'){
+    centre.copy(node.localToWorld(new T.Vector3(-.025,.735,.046)))
+    positions=corners(new T.Vector3(-.23,.585,-.14),new T.Vector3(.19,.89,.17)).map(v=>node.localToWorld(v))
+    distance=w/h<1.12?.83:.68;side=-.13;lift=.17
+  }else if(id==='books'){
+    centre.copy(node.localToWorld(new T.Vector3(0,.625,.065)))
+    positions=corners(new T.Vector3(-.335,.31,-.087),new T.Vector3(.335,1.08,.12)).map(v=>node.localToWorld(v))
+    distance=1.26;side=-.17;lift=.16
+  }else if(id==='bed'){
+    centre.copy(node.localToWorld(new T.Vector3(0,.317,.04)))
+    normal.set(-1,0,.19).normalize();tangent.set(.19,0,1).normalize()
+    positions=corners(new T.Vector3(-.59,.042,-1.04),new T.Vector3(.59,.63,1.07)).map(v=>node.localToWorld(v))
+    distance=w/h<1.12?1.98:1.62;side=.26;lift=w/h<1.12?1.18:1.09
+  }else if(id==='remote'){
     const bounds=new T.Box3().setFromObject(node)
-    bounds.getCenter(centre)
-    positions=corners(bounds.min,bounds.max)
-    distance=w/h<1.12?1.86:1.63
-    lift=.07
+    bounds.getCenter(centre);positions=corners(bounds.min,bounds.max)
+    normal.set(.07,0,1).normalize();distance=.13;lift=.275
   }else if(id==='couch'){
     const tall=w/h<1.12
-    centre.copy(node.localToWorld(new T.Vector3(tall?.235:.15,.43,.075)))
-    positions=corners(new T.Vector3(tall?-.38:-.78,.075,-.37),new T.Vector3(.785,.755,.36)).map(v=>node.localToWorld(v))
-    distance=tall?1.06:1.46;side=.10;lift=tall?.52:.61
+    centre.copy(node.localToWorld(new T.Vector3(tall?.045:.11,.43,.075)))
+    positions=corners(new T.Vector3(-.78,.075,-.37),new T.Vector3(.785,.755,.36)).map(v=>node.localToWorld(v))
+    distance=tall?1.56:1.46;side=.10;lift=tall?.60:.61
   }else{
     const bounds=new T.Box3().setFromObject(node)
     if(bounds.isEmpty())return false

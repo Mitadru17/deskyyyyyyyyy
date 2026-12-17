@@ -37,8 +37,7 @@ export function Markers({state,locate,position,live}:{state:Boot,locate:(id:Id)=
       return <button key={id} data-switch={id} data-next={active} aria-label={lookup(id).label}
         tabIndex={active?0:-1} aria-disabled={!active} style={position(id)}
         className={'power '+(active?'on':'blocked')} onClick={()=>locate(id)}>
-        {active&&<><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 6V19 M12 11A12 12 0 1 0 28 11"/></svg>
-          <span>{job.action}</span></>}
+        {active&&<><i className="guided-dot" aria-hidden="true"/><span>{job.action}</span></>}
       </button>
     })}
     {state.phase==='cleaning'&&<>

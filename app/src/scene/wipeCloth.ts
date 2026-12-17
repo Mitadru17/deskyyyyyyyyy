@@ -53,7 +53,12 @@ export function clothRoute(from:Vector3,to:Vector3,t:number,out:Vector3){
   return u<first?out.lerpVectors(low,lift,smooth(u/first)):out.lerpVectors(lift,high,smooth((u-first)/(1-first)))
 }
 
-export function createWipeCloth(root:Object3D,home?:Vector3,animate?:()=>void){
+export function minibarClothHome(root:Object3D){
+  const minibar=root.getObjectByName('lounge_minibar')
+  return minibar?.localToWorld(new Vector3(-.225,.728,.112))
+}
+
+export function createWipeCloth(root:Object3D,home?:Vector3,animate?:()=>void,restOnShelf=false){
   const canvas=document.createElement('canvas')
   canvas.width=canvas.height=64
   const ctx=canvas.getContext('2d')!
@@ -90,15 +95,16 @@ export function createWipeCloth(root:Object3D,home?:Vector3,animate?:()=>void){
   const bracket=new Mesh(new BoxGeometry(.032,.042,.015),steel)
   const hook=new Mesh(new TorusGeometry(.015,.0033,8,23,Math.PI*1.4),steel)
   hook.rotation.z=.60
-  if(home){
+  if(home&&!restOnShelf){
     bracket.position.copy(home).add(new Vector3(0,.073,-.014))
     hook.position.copy(home).add(new Vector3(0,.058,.002))
     root.add(bracket,hook)
   }
   root.add(cloth)
-  const hangingRotation=cloth.quaternion.clone().setFromEuler(cloth.rotation.set(-.11,.07,-.18))
+  const hangingRotation=cloth.quaternion.clone().setFromEuler(cloth.rotation.set(restOnShelf?-Math.PI/2:-.11,restOnShelf?0:.07,restOnShelf?.16:-.18))
   const target=new Vector3(), source=new Vector3(), point=new Vector3()
   const startRotation=cloth.quaternion.clone(),desired=cloth.quaternion.clone()
+  const returnScale=restOnShelf?1.6:1.48
   let mode:'hook'|'hand'|'parked'|'screen'='hook', frameId=0, started=0, initialScale=1.48, finalScale=1.48
   const aim=new Group()
   let disposed=false
@@ -126,12 +132,12 @@ export function createWipeCloth(root:Object3D,home?:Vector3,animate?:()=>void){
     }
     mode=next
   }
-  function hang(){
+  function hang(exact=false){
     if(!home){cloth.visible=false;return}
     tip.rotation.set(0,0,0)
-    travel(home,hangingRotation,1.48,'hook')
+    travel(home,hangingRotation,returnScale,'hook',exact)
   }
-  hang()
+  hang(true)
   const x=new Vector3(),y=new Vector3(),z=new Vector3(),center=new Vector3(),frame=new Matrix4()
   return {
     node:cloth,

@@ -90,7 +90,7 @@ test('Gate 3 / opening sequence',async t=>{
     }
   }
   try{
-    await t.test('First visit, blocked power, three papers, actual UV strokes and sequential emission',async()=>{
+    await t.test('First visit, blocked power, five papers, actual UV strokes and sequential emission',async()=>{
       const p=await fresh()
       let release
       const hold=new Promise(ok=>release=ok)
@@ -121,7 +121,7 @@ test('Gate 3 / opening sequence',async t=>{
       await wrong(p,'laptop','cleaning')
       await p.keyboard.press('Escape')
       await mouseLitter(p,'02',false)
-      for(const id of ['02','01','03'])await mouseLitter(p,id)
+      for(const id of ['02','01','03','04','05'])await mouseLitter(p,id)
       assert.equal(await p.locator('.pickup').count(),0)
       assert.equal(await now(p),'cleaning')
       await pickCloth(p)
@@ -294,14 +294,14 @@ test('Gate 3 / opening sequence',async t=>{
       await p.reload()
       await enterCleanup(p)
       await p.keyboard.press('Space')
-      assert.equal(await p.locator('.pickup').count(),2)
+      assert.equal(await p.locator('.pickup').count(),4)
       await p.reload()
       await enterCleanup(p)
-      assert.equal(await p.locator('.pickup').count(),3)
+      assert.equal(await p.locator('.pickup').count(),5)
       await p.waitForTimeout(240)
       assert.equal(await p.locator('.cutout').count(),6)
       await shot(p,'fallback-cleaning')
-      for(let i=0;i<6;i++)await p.keyboard.press('Enter')
+      for(let i=0;i<8;i++)await p.keyboard.press('Enter')
       await phase(p,'laptop_ready')
       assert.equal(await p.locator('.cutout').count(),0)
       await p.keyboard.press('Enter')
@@ -339,7 +339,7 @@ test('Gate 3 / opening sequence',async t=>{
       await p.locator('canvas').evaluate(c=>c.dispatchEvent(new Event('webglcontextlost',{cancelable:true})))
       await p.locator('.still-image').waitFor()
       assert.equal(await now(p),'cleaning')
-      assert.equal(await p.locator('.pickup').count(),2)
+      assert.equal(await p.locator('.pickup').count(),4)
       await p.locator('.all').click()
       await phase(p,'laptop_ready')
       await p.emulateMedia({reducedMotion:'no-preference'})

@@ -18,17 +18,17 @@ test('the lower left of the actual night balcony camera is solid terrain, not th
       desk.roomNodes.shapeLeft(1)
       outdoors.update(1000,{dayPhase:'night',condition:'clear'},{reduced:true,rightOpen:true,balconyOpen:true,hidden:false,balconyFocus:true})
       desk.root.updateMatrixWorld(true)
-      const terrain=desk.roomNodes.balc.getObjectByName('plaster_streets_and_facades')
-      assert.ok(terrain?.isInstancedMesh)
+      const terrain=desk.roomNodes.balc.getObjectByName('balcony_city_continuous_grade')
+      assert.ok(terrain?.isMesh && terrain.visible)
       const ray=new T.Raycaster()
-      for(const [width,height] of [[1280,720],[1440,824],[390,346]]){
+      for(const [width,height] of [[1280,720],[1440,824],[390,346],[2560,1080],[390,844]]){
         const camera=new T.PerspectiveCamera(45,width/height,.025,10)
         setBalconyView(camera,width,height)
-        for(const x of [-.995,-.95,-.88,-.80,-.70,-.60,-.50]){
-          for(const y of [-.70,-.84,-.98]){
+        for(const x of [-.995,-.95,-.80,-.60,-.40,0,.42,.70,.90,.995]){
+          for(const y of [-.59,-.75,-.92,-.99]){
             ray.setFromCamera(new T.Vector2(x,y),camera)
             const hit=ray.intersectObject(terrain)[0]
-            assert.ok(hit && hit.point.y > -1.47,`missing top surface at ${width}×${height} ${x},${y}`)
+            assert.ok(hit && hit.point.y > -1.47 && hit.point.clone().applyMatrix4(camera.matrixWorldInverse).z > -camera.far,`missing top surface at ${width}×${height} ${x},${y}`)
           }
         }
       }

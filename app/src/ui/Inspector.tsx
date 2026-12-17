@@ -1,9 +1,10 @@
-import {useLayoutEffect,useRef,useState} from 'react'
+import {useEffect,useLayoutEffect,useRef,useState,useSyncExternalStore} from 'react'
 import {stories,type StoryId} from '../stories'
 import type {Focus} from '../state/screen'
 import {TypingTest} from './TypingTest'
 import {MouseTest} from './MouseTest'
 import {TURN_STEP,useInspectionTurn} from './useInspectionTurn'
+import {isEarbudExpanded,isEarbudRigLoaded,onEarbudMotion,setEarbudExpanded} from '../scene/earbudExplode'
 import './inspection.css'
 
 export function PrintField({id}:{id:StoryId|'water_bottle'}){
@@ -22,6 +23,23 @@ export function PrintField({id}:{id:StoryId|'water_bottle'}){
       {badge&&<div className="track-tape">{badge}</div>}
       <div className="object-shadow"/>
     </div>
+  </div>
+}
+
+function EarbudDisclosure({ready,reduced}:{ready:boolean,reduced:boolean}){
+  const expanded=useSyncExternalStore(onEarbudMotion,isEarbudExpanded)
+  const loaded=useSyncExternalStore(onEarbudMotion,isEarbudRigLoaded)
+  const didPreview=useRef(false)
+  useEffect(()=>{
+    if(!ready||!loaded||reduced||didPreview.current)return
+    didPreview.current=true
+    setEarbudExpanded(true)
+  },[ready,loaded,reduced])
+  return <div className="earbud-disclosure">
+    <button type="button" aria-expanded={expanded} disabled={!ready||!loaded} onClick={()=>setEarbudExpanded(!expanded)}>
+      <span aria-hidden="true">{expanded?'−':'+'}</span> {expanded?'Reassemble earbuds':'Open exploded view'}
+    </button>
+    <span className="earbud-detail" aria-hidden="true">{expanded?'03 PARTS / CASE, L, R':'01 CHARGING CASE'}</span>
   </div>
 }
 
@@ -64,6 +82,7 @@ export function Inspector({id,focus,live,reduced}:Props){
       {!live&&(missing?<span className="missing">Preview unavailable</span>:
         <img draggable={false} alt="" src={'/inspect/'+id+'-'+frames+'.png'} onError={()=>setMissing(true)}/>)}
     </div>
+    {id==='earbuds'&&live&&<EarbudDisclosure ready={ready} reduced={reduced}/>}
     {id==='keyboard'&&ready?<TypingTest/>:id==='mouse'&&ready?<MouseTest/>:<div className="story-helper">Drag to turn <span>/</span> Esc to return</div>}
     <div className="turn-buttons" role="group" aria-label="Rotation" data-yaw={angle.yaw} data-pitch={live?angle.pitch:0}>
       <button disabled={!ready||missing} aria-disabled={angle.yaw<=-65} onClick={()=>turn(angle.yaw-step,angle.pitch)}>← Rotate left</button>

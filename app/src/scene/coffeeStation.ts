@@ -4,7 +4,7 @@ import {group,type Kit} from '../kit'
 
 export function addCoffeeStation(k:Kit,parent:T.Group){
   const {box,cyl,mesh}=k
-  const station=group(parent,'left_wall_coffee_station',[-3.191,-.74,2.65])
+  const station=group(parent,'left_wall_coffee_station',[-3.191,-.74,3.13])
   station.rotation.y=Math.PI/2
   k.contact(station,0,0,.49,.46)
   const black=new T.MeshStandardMaterial({color:'#292c34',metalness:.28,roughness:.61})

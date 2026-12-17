@@ -1,6 +1,7 @@
 import {ceilingDefault,restoreCeilingAccent,type CeilingAccent} from './ceilingAccent'
 import {accessoryDefaults,validAccessoryColor,type AccessoryColors} from './accessoryColors'
 export const key='mury.desk.v1'
+export type GraphicsQuality='lite'|'auto'|'high'
 export type LightingMood='late'|'print'|'after'|'low'
 export type Saved={
   version:1
@@ -9,6 +10,7 @@ export type Saved={
   preferences:{
     lighting:LightingMood
     motion:'system'|'reduced'
+    quality:GraphicsQuality
     audio:boolean
     roomLightOn:boolean
     lampOn:boolean
@@ -30,6 +32,7 @@ export function restore(ids:readonly string[]):Saved{
     preferences:{
       lighting:'late',
       motion:'system',
+      quality:'auto',
       audio:false,
       roomLightOn:true,
       lampOn:false,
@@ -52,6 +55,7 @@ export function restore(ids:readonly string[]):Saved{
       preferences:{
         lighting:p.lighting,
         motion:p.motion,
+        quality:p.quality==='lite'||p.quality==='high'?p.quality:'auto',
         audio:p.audio,
         roomLightOn:typeof p.roomLightOn==='boolean'?p.roomLightOn:true,
         lampOn:typeof p.lampOn==='boolean'?p.lampOn:false,

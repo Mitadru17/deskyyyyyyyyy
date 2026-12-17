@@ -2,10 +2,11 @@ import * as T from 'three'
 import {minibarHit,toggleMinibar} from './minibar'
 import {mountAirflow} from './airflow'
 import {selectTvInput} from './mediaSetup'
+import {tvLamps} from './tvLamps'
 
-export type RoomAction='fridge'|'pillow'|'tv'|'console'|'ac'
+export type RoomAction='fridge'|'pillow'|'tv'|'console'|'ac'|'rest'|typeof tvLamps[number]
 export type RoomSettings=Record<RoomAction,boolean>
-export const roomDefaults:RoomSettings={fridge:false,pillow:false,tv:false,console:false,ac:false}
+export const roomDefaults:RoomSettings={fridge:false,pillow:false,tv:false,console:false,ac:false,rest:false,tv_lamp_left:false,tv_lamp_right:false}
 
 export function createRoomInteractions(root:T.Object3D){
   const pillow=root.getObjectByName('room_sofa_accent_cushion')
@@ -17,12 +18,24 @@ export function createRoomInteractions(root:T.Object3D){
   const breeze=ac?mountAirflow(ac):null
   const light=root.getObjectByName('room_ac_indicator')
   const louvers=root.getObjectByName('room_ac_louvers')
+  const lamps=Object.fromEntries(tvLamps.map(id=>{
+    const node=root.getObjectByName(id)
+    return [id,{node,light:node?.getObjectByName('switchable TV lamp pool'),shade:node?.getObjectByName('linen lamp shade')}]
+  })) as Record<typeof tvLamps[number],{node?:T.Object3D;light?:T.Object3D;shade?:T.Object3D}>
   const state={...roomDefaults}
   const homes=pillow?.position.clone(),tilt=pillow?.rotation.z??0
   const fabric=pillow instanceof T.Mesh&&pillow.material instanceof T.MeshStandardMaterial?pillow.material:null
   const linen=fabric?.color.clone(),accent=new T.Color('#667d78')
   let cushionAmount=0,acAmount=0,last=0
   function pick(ray:T.Raycaster):RoomAction|null{
+    // A lamp is clicked from the room side, never through the wall.
+    if(ray.ray.direction.x<0&&ray.ray.origin.x>-3.1)for(const [i,id] of tvLamps.entries()){
+      const x=-3.20,z=ray.ray.origin.z+(x-ray.ray.origin.x)/ray.ray.direction.x*ray.ray.direction.z
+      if(Math.abs(z-(i===0?2.454:.79))>.27)continue
+      const node=lamps[id].node
+      if(node?.visible&&ray.intersectObject(node,true).some(h=>h.object.visible&&h.object.name!=='lamp cable'&&
+        !(h.object instanceof T.Mesh&&h.object.material instanceof T.MeshBasicMaterial&&h.object.material.transparent)))return id
+    }
     if(minibarHit(root,ray))return 'fridge'
     for(const [id,mesh] of [['pillow',pillow],['tv',tv],['ac',ac]] as const){
       if(mesh&&ray.intersectObject(mesh,true).some(hit=>hit.object.visible))return id
@@ -38,6 +51,12 @@ export function createRoomInteractions(root:T.Object3D){
       if(screen)selectTvInput(screen,state.console)
     }
     if(id==='ac'&&light)light.visible=state.ac
+    if(id==='tv_lamp_left'||id==='tv_lamp_right'){
+      const {light,shade}=lamps[id]
+      if(light)light.visible=state[id]
+      if(shade instanceof T.Mesh&&shade.material instanceof T.MeshStandardMaterial)
+        shade.material.emissiveIntensity=state[id]?.38:0
+    }
     return {...state}
   }
   function update(now:number,reduced:boolean,camera?:T.Camera,idle=true){
@@ -60,5 +79,5 @@ export function createRoomInteractions(root:T.Object3D){
     const airMoving=breeze?.(now,a,reduced||!idle,camera)??false
     return {moving:a!==Number(state.ac)||s!==Number(state.pillow),airMoving}
   }
-  return {pick,toggle,update}
+  return {pick,toggle,update,resting:()=>state.rest}
 }

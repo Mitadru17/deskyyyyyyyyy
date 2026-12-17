@@ -72,9 +72,18 @@ function printReceipt(k:Kit,root:T.Group,surface:Surface){
 }
 
 export function addLitter(k:Kit,mat:T.Group){
-  const spots = [[-.359,.199],[.199,.106],[.393,.278]] as const
+  const spots = [[-.359,.199],[.199,.106],[.393,.278],[-.60,.30],[.051,.369]] as const
   const receiptMat=new T.MeshStandardMaterial({color:thermal,roughness:.88,side:T.DoubleSide})
   const scrapMat=new T.MeshStandardMaterial({color:'#ddd2bb',roughness:.95,side:T.DoubleSide})
+  const ruled=paint(128,128,c=>{
+    c.fillStyle='#e2d7bc';c.fillRect(0,0,128,128)
+    for(let y=22;y<128;y+=18){c.fillStyle='#666b7357';c.fillRect(0,y,128,1)}
+    c.fillStyle='#ad645c88';c.fillRect(23,0,1,128)
+    const random=randomSequence(410)
+    for(let n=0;n<2200;n++){c.fillStyle=n%2?'#f8e9bc29':'#7e6e4f32';c.fillRect(random()*128,random()*128,1,1)}
+  })
+  const noteMat=new T.MeshStandardMaterial({map:ruled,roughness:.97,side:T.DoubleSide})
+  const ticketInk=new T.MeshStandardMaterial({color:'#bbb79b',roughness:.96,side:T.DoubleSide})
   papers.forEach((id,i)=>{
     const [x,z]=spots[i]
     const paper=k.object(id,mat,[x,0,z],[0,i===0?.021:.006,0])
@@ -91,13 +100,34 @@ export function addLitter(k:Kit,mat:T.Group){
       const torn:Surface=(u,v)=>[(u-.5)*(.055-.016*Math.pow(v,4))+.005*Math.sin(v*11)*Math.pow(2*Math.abs(u-.5),4),.0009+.018*Math.max(0,u+v-1.20)+.004*Math.abs(u-v),(v-.5)*.056+.005*Math.sin(u*12)*Math.pow(2*Math.abs(v-.5),4)]
       sheet(k,paper,'torn scrap with turned corner',8,9,torn,scrapMat)
     }
+    if(i===3){
+      const note:Surface=(u,v)=>{
+        const crease=Math.max(0,.019-.041*Math.abs(u-.54)-.014*Math.abs(v-.58))
+        return [(u-.5)*.078+.004*Math.sin(v*28)*Math.pow(Math.abs(u-.5)*2,6),
+          .0008+crease+.003*v**5,(v-.5)*.062+.003*Math.sin(u*17)*Math.pow(Math.abs(v-.5)*2,6)]
+      }
+      const page=sheet(k,paper,'creased ruled notebook offcut',22,19,note,noteMat)
+      page.geometry.setAttribute('uv',new T.Float32BufferAttribute(
+        Array.from({length:23*20},(_,n)=>[n%23/22,Math.floor(n/23)/19]).flat(),2))
+    }
+    if(i===4){
+      paper.rotation.y=-.09
+      const fold:Surface=(u,v)=>[(u-.5)*.073,.0009+.013*v**4+.003*Math.sin(u*2.7)*Math.sin(v*Math.PI),
+        (v-.5)*.046+.002*Math.sin(u*16)*v**5]
+      sheet(k,paper,'creased paper ticket top',15,11,fold,ticketInk)
+      sheet(k,paper,'folded return flap with closed crease',15,6,(u,v)=>{
+        const [x,y,z]=fold(1-u,.36+.64*v)
+        return [x,y-.00035+.009*v*(1-v),z+.0015*v]
+      },scrapMat)
+      printReceipt(k,paper,fold)
+    }
     k.setup.push(paper)
   })
 }
 
 export function addWasteBin(k:Kit,floor:T.Group){
   // Pull slightly forward of the plant so the real aperture reads separately from its pot and lamp base.
-  const bin=group(floor,'waste_bin',[1.50,-.74,.047])
+  const bin=group(floor,'waste_bin',[1.65,-.74,.103])
   bin.userData.decoration=true
   const profile=(p:[number,number][])=>new T.LatheGeometry(p.map(([r,y])=>new T.Vector2(r,y)),64)
   const grain=paint(128,96,c=>{

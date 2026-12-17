@@ -155,7 +155,7 @@ export function cameraPath(camera:PerspectiveCamera,desk:Desk,w:number,h:number,
   }
 }
 
-export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,display,shelves,poster,arrive}:CameraLink,reduced:boolean,cleaning=false,chairMode:ChairMode=null,seatArrived?:()=>void,roomView=false,headPointer?:{current:{x:number,y:number}},balconyView=false,windowView=false,roomFocus:RoomFocus|null=null){
+export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,display,shelves,poster,arrive}:CameraLink,reduced:boolean,cleaning=false,chairMode:ChairMode=null,seatArrived?:()=>void,roomView=false,headPointer?:{current:{x:number,y:number}},balconyView=false,windowView=false,roomFocus:RoomFocus|null=null,clothView=false){
   const {camera,size,invalidate}=useThree()
   const targetKey=shelves?'__shelves__':poster?poster:(display??'monitor')
   const path=useRef<ReturnType<typeof cameraPath>|ReturnType<typeof shelvesCameraPath>|ReturnType<typeof posterCameraPath>|null>(null)
@@ -222,14 +222,22 @@ export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,dis
       return ()=>{cancelAnimationFrame(frame);window.clearTimeout(deadline)}
     }
     intro.current=null
-    if(roomView||balconyView||windowView){
+    if(roomView||balconyView||windowView||clothView){
       const from=camera.clone(),to=camera.clone()
       if(balconyView)setBalconyView(to,size.width,size.height)
       else if(windowView)setWindowView(to,size.width,size.height,desk.roomNodes.win)
+      else if(clothView){
+        const minibar=desk.root.getObjectByName('lounge_minibar')!
+        const aim=minibar.localToWorld(new Vector3(-.15,.672,.11))
+        to.aspect=size.width/size.height
+        to.clearViewOffset();to.fov=39
+        to.position.copy(aim).add(new Vector3(.04,.32,.72))
+        to.lookAt(aim);to.updateProjectionMatrix();to.updateMatrixWorld()
+      }
       else if(!roomFocus||!setRoomFocus(to,desk.root,roomFocus,size.width,size.height))setRoomOverview(to,size.width,size.height)
       tour.current={from,to,start:performance.now()}
       toured.current=true
-      desk.roomNodes.gamingChair.visible=true
+      desk.roomNodes.gamingChair.visible=!clothView
       invalidate()
       return
     }
@@ -258,7 +266,7 @@ export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,dis
     invalidate()
     let frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(()=>project(current.points))})
     return ()=>cancelAnimationFrame(frame)
-  },[camera,desk,project,size.width,size.height,targetKey,shelves,poster,display,invalidate,cleaning,chairMode,reduced,finishSeatAction,roomView,balconyView,windowView,roomFocus])
+  },[camera,desk,project,size.width,size.height,targetKey,shelves,poster,display,invalidate,cleaning,chairMode,reduced,finishSeatAction,roomView,balconyView,windowView,roomFocus,clothView])
 
   useLayoutEffect(()=>{
     const current=path.current

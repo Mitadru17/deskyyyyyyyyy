@@ -94,7 +94,7 @@ test('oblique projected rim accepts near-edge phone and mouse releases, not the 
   assert(!dropAtOpening(at(0,-44),opening,.101,width,height,camera,true),'release at the bottom of the bin body')
 })
 
-test('three desktop drag releases can overlap without locking the next paper',async()=>{
+test('five desktop drag releases can overlap without locking the next paper',async()=>{
   const {Group}=await import('three')
   const {mountLitterDrag}=await import('../src/scene/litterDrag.ts')
   const root=new Group(),opening=new Group()
@@ -102,7 +102,7 @@ test('three desktop drag releases can overlap without locking the next paper',as
   opening.userData.dropRadius=.101
   opening.position.set(.7,-.5,0)
   root.add(opening)
-  const pieces=new Map(['trash_01','trash_02','trash_03'].map((id,i)=>{
+  const pieces=new Map(['trash_01','trash_02','trash_03','trash_04','trash_05'].map((id,i)=>{
     const paper=new Group()
     paper.position.x=-.5+i*.30
     root.add(paper)
@@ -155,4 +155,24 @@ test('drop corridor accepts a release above the lip but not beside or below it',
   assert(!dropAtOpening(at(0,65),opening,.101,width,height,camera,true),'far above')
   assert(!dropAtOpening(at(48,34),opening,.101,width,height,camera,true),'above but beyond the side')
   assert(!dropAtOpening(at(0,-35),opening,.101,width,height,camera,true),'below the opening')
+})
+
+
+test('successful fast release climbs before crossing the desk and drops only over the bin',async()=>{
+  const {litterFlight}=await import('../src/scene/litterDrag.ts')
+  const deskEdge=1.07
+  const from=new Vector3(-.6,.004,.30),bin=new Vector3(1.65,-.65,.103)
+  const point=new Vector3()
+  for(let i=1;i<=1000;i++){
+    litterFlight(from,bin,.107,i/1000,true,point)
+    if(point.x>from.x+.001&&point.x<deskEdge+.06)
+      assert(point.y>.104,'level flight has clearance above slab')
+    if(point.y<0)assert(Math.abs(point.x-bin.x)<1e-8,'descent only above the open bin')
+  }
+  assert(point.equals(bin))
+  for(let i=1;i<=1000;i++){
+    litterFlight(new Vector3(1.75,.104,.103),from,.107,i/1000,false,point)
+    if(point.x>from.x+.001)assert(point.y>.099,'miss returns to rest before lowering')
+  }
+  assert(point.equals(from))
 })

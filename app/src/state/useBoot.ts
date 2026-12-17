@@ -3,7 +3,7 @@ import type {AccessoryColor,AccessoryId} from './accessoryColors'
 import {useCallback,useEffect,useLayoutEffect,useReducer,useState} from 'react'
 import {targets,isSetup} from '../catalog'
 import {boot,initial,timeline} from './boot'
-import {restore,persist,type LightingMood} from './storage'
+import {restore,persist,type LightingMood,type GraphicsQuality} from './storage'
 
 const allowed=targets.filter(t=>!isSetup(t.id)&&!t.id.startsWith('switch_')).map(t=>t.id)
 export function useBoot(ready:boolean,liveSeat=false){
@@ -38,6 +38,7 @@ export function useBoot(ready:boolean,liveSeat=false){
   },[state.phase,saved])
   const reset=useCallback(()=>save(s=>({...s,discoveries:[]})),[])
   const motion=useCallback(()=>save(s=>({...s,preferences:{...s.preferences,motion:s.preferences.motion==='system'?'reduced':'system'}})),[])
+  const setQuality=useCallback((quality:GraphicsQuality)=>save(s=>({...s,preferences:{...s.preferences,quality}})),[])
   const setLighting=useCallback((lighting:LightingMood)=>{
     save(s=>s.preferences.lighting===lighting?s:{...s,preferences:{...s.preferences,lighting}})
   },[])
@@ -78,7 +79,7 @@ export function useBoot(ready:boolean,liveSeat=false){
     save(s=>s.discoveries.includes(id)?s:{...s,discoveries:[...s.discoveries,id]})
   },[])
   return {
-    state,send,reduced,saved,reset,motion,
+    state,send,reduced,saved,reset,motion,setQuality,
     setLighting,setRgbIntensity,setAccessoryColor,setCeilingAccent,toggleRoomLight,setRoomLightOn,
     toggleLamp,toggleRightCurtain,toggleBalcony,
     setMusicVolume,toggleSfxMuted,recordDiscovery,

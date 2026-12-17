@@ -151,3 +151,13 @@ main[data-story=keyboard] .story-notes{top:39%}
 .mouse-test-zones .mouse-zone[data-pressed=true]{background:#a7ede9;color:#111523;border-color:#eaffff;box-shadow:inset 0 -3px #418587}
 .mouse-wheel-controls{display:flex;gap:5px}.mouse-wheel-controls button{flex:1;min-height:33px;background:#182134}
 @media(max-width:720px),(max-aspect-ratio:1/1){.mouse-test{left:5%;width:90%;bottom:max(12%,94px);padding:8px}.inspector[data-story=mouse] .story-notes>p,.inspector[data-story=mouse] .story-notes>svg{display:none}}
+
+/* Native, reversible exploded-view control sits with the object notes. */
+.earbud-disclosure{position:absolute;left:var(--margin,5.45%);bottom:17%;z-index:4;display:grid;justify-items:start;gap:.55rem;color:#171723}
+.earbud-disclosure button{background:#e8edd9;color:#1a1723;border:1px solid currentColor;padding:.52rem .7rem;font:700 .74rem/1.1 system-ui,sans-serif;cursor:pointer;min-height:44px}
+.earbud-disclosure button:disabled{cursor:wait;opacity:.58}
+.earbud-disclosure button:focus-visible{outline:3px solid #b8579a;outline-offset:3px}
+.earbud-disclosure button span{font-size:1rem}
+.earbud-detail{font:650 .58rem/1.1 ui-monospace,monospace;letter-spacing:.09em}
+@media(max-aspect-ratio:1/1) and (min-height:541px){.earbud-disclosure{left:var(--margin);top:55.5%;bottom:auto;gap:.36rem}.earbud-detail{display:none}}
+@media(max-height:540px){.earbud-disclosure{bottom:19%;left:5.25%;gap:.3rem}.earbud-detail{display:none}}

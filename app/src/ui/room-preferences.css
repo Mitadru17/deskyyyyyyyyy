@@ -1,0 +1,16 @@
+.room-preferences{padding:0;width:min(510px,calc(100% - 26px));border:1px solid #bec9dd60;border-radius:20px;background:#151a27;color:#f3f7ff;box-shadow:0 25px 100px #0008;max-height:85dvh;font:500 14px/1.45 system-ui;overflow:auto}
+.room-preferences::backdrop{background:#090e1fa6}
+.room-preferences-inner{padding:clamp(14px,4vw,24px)}
+.preferences-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:16px}
+.preferences-head small{font:700 10px/1.5 system-ui;letter-spacing:.19em;color:#a7b8d8}
+.preferences-head h2{font:750 clamp(25px,5vw,35px)/1.15 system-ui;margin:4px 0 0}
+.room-preferences button{font:650 13px/1.2 system-ui;border:1px solid #9eb4d963;min-height:43px;border-radius:10px;background:#263148;color:#f6f9ff;padding:6px 12px}
+.preferences-head button{font-size:23px;min-width:43px}
+.graphics-options{border:0;padding:0;margin:0 0 16px;display:grid;gap:6px}
+.graphics-options legend{margin-bottom:5px;color:#b9c9e4;font-weight:650}
+.graphics-options label{border:1px solid #94a9cb44;display:flex;align-items:center;gap:10px;border-radius:10px;min-height:48px;padding:7px 10px;background:#1e2637}
+.graphics-options label:has(input:checked){background:#2d3f5d;border-color:#9bb7e5}
+.graphics-options input{accent-color:#bddeff;width:17px;height:17px}
+.graphics-options span{display:grid}.graphics-options small{color:#e1ebffcd}
+.preferences-toggles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.preferences-toggles button[aria-pressed=true]{background:#c2ddf8;color:#151c2a}

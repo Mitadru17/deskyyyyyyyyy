@@ -1,4 +1,4 @@
-import {useEffect,useId,useLayoutEffect,useRef,useState,type FormEvent} from 'react'
+import {useEffect,useId,useRef,useState,type FormEvent} from 'react'
 import {
   COMMENT_LIMIT,LEADERBOARD_LIMIT,PSEUDONYM_LIMIT,loadLeaderboard,publishScore,publicText,rankLeaderboard,
   type LeaderboardEntry,type PublishedScore,
@@ -9,10 +9,9 @@ const errorText=(error:unknown,fallback:string)=>error instanceof Error&&error.m
 const date=new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',year:'numeric'})
 const number=new Intl.NumberFormat(undefined,{maximumFractionDigits:6})
 
-type Props={wpm:number|null;alreadyPosted:boolean;onClose:()=>void;onPosted:()=>void}
-export function TypingLeaderboard({wpm,alreadyPosted,onClose,onPosted}:Props){
+type Props={wpm:number|null;alreadyPosted:boolean;onPosted:()=>void}
+export function TypingLeaderboard({wpm,alreadyPosted,onPosted}:Props){
   const titleId=useId(),publicId=useId()
-  const heading=useRef<HTMLHeadingElement>(null)
   const mounted=useRef(false)
   const read=useRef<AbortController|null>(null)
   const pendingPost=useRef(false)
@@ -28,7 +27,6 @@ export function TypingLeaderboard({wpm,alreadyPosted,onClose,onPosted}:Props){
   const [showForm,setShowForm]=useState(false)
   const canPost=wpm!==null&&wpm>0&&!alreadyPosted&&!posted
 
-  useLayoutEffect(()=>{heading.current?.focus()},[])
   useEffect(()=>{
     mounted.current=true
     refresh()
@@ -77,13 +75,9 @@ export function TypingLeaderboard({wpm,alreadyPosted,onClose,onPosted}:Props){
   }
 
   return <aside className="keyboard-leaderboard" aria-labelledby={titleId}
-    onKeyDown={e=>{
-      e.stopPropagation()
-      if(e.key==='Escape'){e.preventDefault();onClose()}
-    }}>
+    onKeyDown={e=>{if(e.key!=='Escape')e.stopPropagation()}}>
     <div className="keyboard-leaderboard-head">
-      <div><small>KEYBOARD / 068</small><h3 id={titleId} ref={heading} tabIndex={-1}>WPM leaderboard</h3></div>
-      <button type="button" onClick={onClose} aria-label="Close leaderboard">Close ×</button>
+      <div><small>KEYBOARD / 068</small><h3 id={titleId}>WPM leaderboard</h3></div>
     </div>
     <div className="keyboard-leaderboard-scroll" aria-label="Leaderboard content" role="region" tabIndex={0}>
       <section className="leaderboard-publish" aria-label="Publish your score">
@@ -91,11 +85,11 @@ export function TypingLeaderboard({wpm,alreadyPosted,onClose,onPosted}:Props){
         {posted?<p role="status">{posted.placed?<>Score published under <strong>{posted.entry.name}</strong>.</>:
           <>Score submitted. It did not make the top {LEADERBOARD_LIMIT}.</>} Reset Free Type to start a new run.</p>:
           alreadyPosted?<p>This run was already published. Reset Free Type to start a new run.</p>:
-          !canPost?<p>Type for at least one second to record a score, then open the leaderboard again.</p>:
+          !canPost?<p>Type for at least one second to record a score.</p>:
           !showForm?<button type="button" className="leaderboard-start-post" onClick={()=>setShowForm(true)}>Post my score</button>:
           <form onSubmit={e=>void submit(e)} aria-describedby={publicId}>
             <p id={publicId}>This is a casual public board, not a verified competition. Your pseudonym, comment, and WPM are public; the text you type for the test is never sent.</p>
-            <label>Pseudonym <input value={name} maxLength={PSEUDONYM_LIMIT*2} required autoFocus
+            <label>Pseudonym <input value={name} maxLength={PSEUDONYM_LIMIT*2} required
               onChange={e=>setName(publicText(e.target.value,PSEUDONYM_LIMIT))} autoComplete="off" placeholder="e.g. Night Shift"/></label>
             <label>Comment <small>(optional)</small><textarea value={comment} maxLength={COMMENT_LIMIT*2}
               onChange={e=>setComment(publicText(e.target.value,COMMENT_LIMIT))} rows={2} placeholder="Leave a note…"/></label>

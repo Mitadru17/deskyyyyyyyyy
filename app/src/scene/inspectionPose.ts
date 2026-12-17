@@ -84,7 +84,9 @@ export function inspectionPose(desk:Desk,id:InspectionId){
     end.set(x,y,0).unproject(camera)
     eye.copy(end).sub(camera.position).normalize()
     const normal=camera.getWorldDirection(new T.Vector3())
-    const depth=Math.max(idealDepth,safeDepth(camera,eye,dimensions.length()*.505,portrait,id==='water_bottle'))
+    // Reserve enough room for the open hinge and both floating earbuds at every allowed turn.
+    const radius=id==='earbuds'?Math.max(.086,dimensions.length()*.505):dimensions.length()*.505
+    const depth=Math.max(idealDepth,safeDepth(camera,eye,radius,portrait,id==='water_bottle'))
     end.copy(camera.position).addScaledVector(eye,depth/eye.dot(normal))
     const up=new T.Vector3(0,1,0).applyQuaternion(camera.quaternion)
     face.setFromRotationMatrix(new T.Matrix4().lookAt(camera.position,end,up))
