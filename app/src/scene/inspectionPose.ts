@@ -1,0 +1,87 @@
+import * as T from 'three'
+import type {Desk} from '../scene'
+import type {StoryId,Turn} from '../stories'
+
+const smooth=(v:number,a:number,b:number)=>T.MathUtils.smoothstep(v,a,b)
+const rad=T.MathUtils.degToRad
+
+// Keep the real hierarchy intact. The flight path uses a centre pivot in world
+// coordinates, then converts each frame back to the original local coordinates.
+export function inspectionPose(desk:Desk,id:StoryId){
+  const node=desk.objects.get(id)!
+  const parent=node.parent!
+  const core=id==='perfume'||id==='headphones'
+  const mounted=id==='headphones'||id==='controller'
+  const shadow=desk.root.getObjectByName('contact_'+id) as T.Mesh<T.PlaneGeometry,T.MeshBasicMaterial>|undefined
+  const opacity=shadow?.material.opacity??0
+  const label=node.getObjectByName('study_label')
+  node.updateWorldMatrix(true,true)
+  const position=node.position.clone(),orientation=node.quaternion.clone(),scale=node.scale.clone()
+  const box=new T.Box3().setFromObject(node,true)
+  const origin=box.getCenter(new T.Vector3())
+  const pivot=node.worldToLocal(origin.clone())
+  const rest=node.getWorldQuaternion(new T.Quaternion())
+  const local=parent.getWorldQuaternion(new T.Quaternion()).invert()
+  const liftY=id==='headphones'?.187:mounted?.175:.148
+  const raised=origin.clone().add(new T.Vector3(0,liftY,0))
+  const clear=raised.clone()
+  clear.z=.52
+  clear.x=.355
+  const height=box.max.y-box.min.y
+  const fitSize=core?height:Math.max(height,(box.max.x-box.min.x)*.78,(box.max.z-box.min.z)*.58)
+  const world=new T.Vector3(),q=new T.Quaternion(),offset=new T.Vector3()
+  const face=new T.Quaternion(),end=new T.Vector3(),eye=new T.Vector3()
+  const front=new T.Vector3(),destination=new T.Vector3(),delta=new T.Quaternion()
+  const tilt=new T.Euler(0,0,0,'YXZ')
+  function reset(){
+    node.position.copy(position)
+    node.quaternion.copy(orientation)
+    node.scale.copy(scale)
+    if(shadow)shadow.material.opacity=opacity
+    if(label)label.visible=false
+    node.updateWorldMatrix(false,true)
+  }
+  function fit(camera:T.PerspectiveCamera,w:number,h:number,portrait:boolean){
+    camera.updateMatrixWorld()
+    if(camera.position.z<1.25){
+      clear.set(camera.position.x,origin.y+.075,camera.position.z-.72)
+    }else{
+      clear.set(.355,raised.y,.52)
+    }
+    const targetHeight=Math.min(h*(portrait?.705:.61),w*(portrait?.635:.365))
+    const depth=fitSize*camera.projectionMatrix.elements[5]*h/(2*targetHeight)
+    const x=portrait?0:.428,y=portrait?.14:-.061
+    end.set(x,y,0).unproject(camera)
+    eye.copy(end).sub(camera.position).normalize()
+    const normal=camera.getWorldDirection(new T.Vector3())
+    end.copy(camera.position).addScaledVector(eye,depth/eye.dot(normal))
+    const up=new T.Vector3(0,1,0).applyQuaternion(camera.quaternion)
+    face.setFromRotationMatrix(new T.Matrix4().lookAt(camera.position,end,up))
+    // Interpolate in projected space so apparent size eases into the hold.
+    front.copy(clear).project(camera)
+    destination.copy(end).project(camera)
+  }
+  function apply(camera:T.PerspectiveCamera,t:number,turn:Turn){
+    if(t<=0){reset();return}
+    const flight=smooth(t,.43,1)
+    const lift=smooth(t,0,.265)
+    const away=smooth(t,.19,.46)
+    if(t<=.46){
+      world.lerpVectors(origin,raised,lift)
+      world.z=T.MathUtils.lerp(origin.z,clear.z,away)
+      world.x=T.MathUtils.lerp(origin.x,clear.x,smooth(t,.242,.46))
+    }else{
+      world.lerpVectors(front,destination,smooth(t,.46,1)).unproject(camera)
+    }
+    const basePitch=id==='keyboard'||id==='mouse'||id==='watch'||id==='earbuds'?22:-4
+    delta.setFromEuler(tilt.set(rad(turn.pitch+basePitch),rad(turn.yaw+(mounted?-15:10)),rad(mounted?-10:9)))
+    q.copy(face).multiply(delta)
+    node.quaternion.slerpQuaternions(rest,q,flight).premultiply(local)
+    offset.copy(pivot).multiply(scale).applyQuaternion(node.quaternion)
+    node.position.copy(parent.worldToLocal(world)).sub(offset)
+    if(shadow)shadow.material.opacity=opacity*(1-smooth(t,0,.16))
+    if(label)label.visible=t>.4&&!node.getObjectByName('glb_visual_perfume')
+    node.updateWorldMatrix(false,true)
+  }
+  return {node,reset,fit,apply}
+}

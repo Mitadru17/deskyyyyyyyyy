@@ -1,0 +1,132 @@
+import * as T from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import type { Desk } from '../scene'
+import type { Id } from '../catalog'
+import { PRODUCTION_MODELS } from '../config/models'
+
+export interface GlbEmissiveBinding {
+  role: 'laptop_keys' | 'keyboard_rgb' | 'bank_led' | 'rgb_pink' | 'rgb_cyan' | 'lamp_shade' | 'speaker_led'
+  material: T.MeshStandardMaterial
+  baseEmissive: T.Color
+  baseIntensity: number
+}
+
+export interface LoadedModelsHandle {
+  emissives: GlbEmissiveBinding[]
+  getSpeakerVolKnob: () => T.Object3D | undefined
+  dispose: () => void
+}
+
+function tagProxyChildren(target: T.Object3D, visible: boolean) {
+  function walk(node: T.Object3D) {
+    if (node !== target && (node.userData?.id || node.userData?.ownModel)) return
+    if (node.userData?.proxyVisual) node.visible = visible
+    for (const child of node.children) walk(child)
+  }
+  walk(target)
+}
+
+export function loadProductionModels(
+  desk: Desk,
+  onProgress: () => void,
+): LoadedModelsHandle {
+  let cancelled = false
+  const loader = new GLTFLoader()
+  const mounted: T.Object3D[] = []
+  const emissives: GlbEmissiveBinding[] = []
+  let speakerVolKnob: T.Object3D | undefined
+
+  for (const entry of PRODUCTION_MODELS) {
+    const target = entry.groupName
+      ? desk.root.getObjectByName(entry.groupName)
+      : desk.objects.get(entry.id as Id)
+    if (!target) continue
+
+    loader.load(
+      entry.url,
+      gltf => {
+        if (cancelled) return
+        const visual = gltf.scene
+        visual.name = 'glb_visual_' + entry.id
+        visual.userData.glbVisual = true
+        visual.traverse(node => {
+          node.userData.glbVisual = true
+          if (target.userData?.excludeFit) node.userData.excludeFit = true
+          if (target.userData?.roomExtent) node.userData.roomExtent = true
+          if (target.userData?.decoration) node.userData.decoration = true
+          if (node.name.startsWith('obj_')) node.name = 'mesh_root_' + entry.id
+          if (node.name === 'speaker_volume_knob') speakerVolKnob = node
+          if (node instanceof T.Mesh) {
+            node.castShadow = true
+            node.receiveShadow = true
+            if (node instanceof T.SkinnedMesh) {
+              node.frustumCulled = false
+            }
+            const mats = Array.isArray(node.material) ? node.material : [node.material]
+            for (const m of mats) {
+              if (m instanceof T.MeshStandardMaterial) {
+                const n = m.name.toLowerCase()
+                if (n.includes('keys_green')) {
+                  emissives.push({ role: 'laptop_keys', material: m, baseEmissive: m.emissive.clone(), baseIntensity: m.emissiveIntensity || 2.0 })
+                } else if (n.includes('keyboard_backlight')) {
+                  emissives.push({ role: 'keyboard_rgb', material: m, baseEmissive: m.emissive.clone(), baseIntensity: m.emissiveIntensity || 2.4 })
+                } else if (n.includes('power_led')) {
+                  emissives.push({ role: 'bank_led', material: m, baseEmissive: m.emissive.clone(), baseIntensity: m.emissiveIntensity || 2.5 })
+                } else if (n.includes('rgb_accent_pink')) {
+                  emissives.push({ role: 'rgb_pink', material: m, baseEmissive: m.emissive.clone(), baseIntensity: m.emissiveIntensity || 2.4 })
+                } else if (n.includes('rgb_accent_cyan')) {
+                  emissives.push({ role: 'rgb_cyan', material: m, baseEmissive: m.emissive.clone(), baseIntensity: m.emissiveIntensity || 2.2 })
+                } else if (n.includes('lamp_shade')) {
+                  emissives.push({ role: 'lamp_shade', material: m, baseEmissive: m.emissive.clone(), baseIntensity: m.emissiveIntensity || 1.45 })
+                } else if (n.includes('speaker_led')) {
+                  emissives.push({ role: 'speaker_led', material: m, baseEmissive: m.emissive.clone(), baseIntensity: m.emissiveIntensity || 2.6 })
+                }
+                if (m.transparent && m.opacity < 0.95) {
+                  m.depthWrite = false
+                }
+              }
+            }
+          }
+        })
+        target.add(visual)
+        mounted.push(visual)
+        tagProxyChildren(target, false)
+        onProgress()
+      },
+      undefined,
+      () => {
+        // Resilient fallback: retain existing proxy meshes if GLB fails to fetch
+      },
+    )
+  }
+
+  return {
+    emissives,
+    getSpeakerVolKnob: () => speakerVolKnob,
+    dispose() {
+      cancelled = true
+      const geos = new Set<T.BufferGeometry>()
+      const mats = new Set<T.Material>()
+      const maps = new Set<T.Texture>()
+      for (const root of mounted) {
+        root.parent?.remove(root)
+        root.traverse(node => {
+          if (node instanceof T.Mesh) {
+            geos.add(node.geometry)
+            const list = Array.isArray(node.material) ? node.material : [node.material]
+            for (const m of list) {
+              mats.add(m)
+              const std = m as T.MeshStandardMaterial
+              if (std.map) maps.add(std.map)
+              if (std.normalMap) maps.add(std.normalMap)
+              if (std.roughnessMap) maps.add(std.roughnessMap)
+            }
+          }
+        })
+      }
+      for (const g of geos) g.dispose()
+      for (const m of mats) m.dispose()
+      for (const t of maps) t.dispose()
+    },
+  }
+}

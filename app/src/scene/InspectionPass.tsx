@@ -1,0 +1,108 @@
+import {useLayoutEffect,useMemo,useRef} from 'react'
+import {useFrame,useThree} from '@react-three/fiber'
+import * as T from 'three'
+import type {Focus} from '../state/screen'
+import type {Desk} from '../scene'
+import type {StoryId} from '../stories'
+import {inspectionPose} from './inspectionPose'
+
+// During the handoff erase only the desk pass, exposing the print layout below
+// the transparent canvas. The original prop is drawn once with its own lights.
+function makePass(){
+  const quad=new T.Mesh(new T.PlaneGeometry(2,2),new T.MeshBasicMaterial({
+    transparent:true,depthWrite:false,depthTest:false,blending:T.CustomBlending,
+    blendSrc:T.ZeroFactor,blendDst:T.OneMinusSrcAlphaFactor
+  }))
+  const ortho=new T.OrthographicCamera(-1,1,1,-1,0,2)
+  ortho.position.z=1
+  const lights=new T.Group()
+  const key=new T.DirectionalLight('#fff4e2',2.95)
+  key.position.set(2,3,3)
+  const rim=new T.DirectionalLight('#f79ece',3)
+  rim.position.set(-2,1,-1)
+  lights.add(key,rim,new T.HemisphereLight('#f4f4ff','#a5a9ff',1.75))
+  lights.children.forEach(light=>light.layers.set(1))
+  return {quad,ortho,lights}
+}
+
+type Props={desk:Desk,focus:Focus,id:StoryId,reduced:boolean}
+export function InspectionPass({desk,focus,id,reduced}:Props){
+  const {camera,size,invalidate}=useThree()
+  const {mode,rotation,invalidateTurn,arrive}=focus
+  const pose=useMemo(()=>inspectionPose(desk,id),[desk,id])
+  const pass=useMemo(makePass,[])
+  const travel=useRef({t:0,last:0,done:false,yaw:0,pitch:0,refit:true})
+  useLayoutEffect(()=>{
+    const layers=new Map<T.Object3D,number>()
+    pose.node.traverse(o=>{layers.set(o,o.layers.mask);o.layers.set(1)})
+    invalidateTurn.current=invalidate
+    return ()=>{
+      pose.reset()
+      layers.forEach((mask,o)=>{o.layers.mask=mask})
+      invalidateTurn.current=null
+      pass.quad.geometry.dispose()
+      pass.quad.material.dispose()
+      invalidate()
+    }
+  },[pose,pass,invalidate,invalidateTurn])
+  // The parent measures the whole desk in its layout effect. Restore the
+  // anchor before it refits on resize, then sample the same flight in useFrame.
+  useLayoutEffect(()=>{
+    pose.reset()
+    travel.current.refit=true
+  },[pose,size.width,size.height])
+  useLayoutEffect(()=>{
+    travel.current.last=performance.now()
+    travel.current.done=false
+    invalidate()
+  },[mode,invalidate,reduced])
+
+  useFrame(({scene,gl})=>{
+    if(!(camera instanceof T.PerspectiveCamera))return
+    const s=travel.current,now=performance.now(),ms=Math.max(0,now-s.last)
+    s.last=now
+    const going=mode!=='exiting'
+    const goal=going?1:0
+    s.t=reduced?goal:T.MathUtils.clamp(s.t+ms/(going?1030:-780),0,1)
+    const k=reduced?1:1-Math.exp(-Math.min(ms,40)/58)
+    const turn=rotation.current
+    if(mode==='focused'){
+      s.yaw+=k*(turn.yaw-s.yaw)
+      s.pitch+=k*(turn.pitch-s.pitch)
+    }
+    if(s.refit){
+      const portrait=window.matchMedia('(max-aspect-ratio:1/1) and (min-height:541px)').matches
+      pose.fit(camera,size.width,size.height,portrait)
+      s.refit=false
+    }
+    pose.apply(camera,s.t,s)
+    const amount=T.MathUtils.smoothstep(s.t,.44,.84)
+    const original=scene.background,auto=gl.autoClear,mask=camera.layers.mask
+    try{
+      gl.autoClear=false
+      gl.clear()
+      if(amount<1){
+        camera.layers.set(0)
+        gl.render(scene,camera)
+        if(amount>0){
+          pass.quad.material.opacity=amount
+          gl.render(pass.quad,pass.ortho)
+        }
+      }
+      scene.background=null
+      camera.layers.set(1)
+      if(amount>0)gl.clearDepth()
+      gl.render(scene,camera)
+    }finally{
+      camera.layers.mask=mask
+      scene.background=original
+      gl.autoClear=auto
+    }
+    if(s.t!==goal||mode==='focused'&&(Math.abs(turn.yaw-s.yaw)+Math.abs(turn.pitch-s.pitch)>.025))invalidate()
+    if(s.t===goal&&!s.done&&mode!=='focused'){
+      s.done=true
+      arrive(null)
+    }
+  },1)
+  return <primitive object={pass.lights}/>
+}

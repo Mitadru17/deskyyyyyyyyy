@@ -1,0 +1,150 @@
+{
+  "poster_01": [
+    425,
+    218
+  ],
+  "poster_02": [
+    550,
+    189
+  ],
+  "poster_03": [
+    1204,
+    226
+  ],
+  "switch_room": [
+    237,
+    372
+  ],
+  "upper_monitor": [
+    873,
+    137
+  ],
+  "dust_upper_monitor": [
+    994,
+    104
+  ],
+  "monitor": [
+    868,
+    378
+  ],
+  "dust_monitor": [
+    971,
+    342
+  ],
+  "switch_monitors": [
+    870,
+    604
+  ],
+  "laptop": [
+    442,
+    506
+  ],
+  "dust_laptop": [
+    518,
+    474
+  ],
+  "switch_laptop": [
+    574,
+    613
+  ],
+  "tablet": [
+    214,
+    707
+  ],
+  "keyboard": [
+    712,
+    742
+  ],
+  "mouse": [
+    981,
+    732
+  ],
+  "watch": [
+    441,
+    759
+  ],
+  "controller_dock": [
+    716,
+    683
+  ],
+  "controller": [
+    716,
+    603
+  ],
+  "headphone_stand": [
+    1206,
+    584
+  ],
+  "headphones": [
+    1283,
+    542
+  ],
+  "earbuds": [
+    843,
+    678
+  ],
+  "gojo": [
+    1065,
+    603
+  ],
+  "cat_plush": [
+    1139,
+    628
+  ],
+  "star_plush": [
+    975,
+    644
+  ],
+  "monster_can": [
+    187,
+    584
+  ],
+  "perfume": [
+    1319,
+    652
+  ],
+  "clock": [
+    1188,
+    697
+  ],
+  "rgb_pad": [
+    1250,
+    748
+  ],
+  "trash_01": [
+    454,
+    726
+  ],
+  "trash_02": [
+    913,
+    705
+  ],
+  "trash_03": [
+    1095,
+    768
+  ],
+  "water_bottle": [
+    220,
+    580
+  ],
+  "shelves": [
+    1180,
+    240
+  ],
+  "speaker": [
+    1230,
+    305
+  ],
+  "floor_lamp": [
+    1300,
+    460
+  ],
+  "right_curtain": [
+    1360,
+    260
+  ],
+  "left_curtain": [
+    110,
+    260
+  ]
+}
