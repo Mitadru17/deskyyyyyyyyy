@@ -18,7 +18,7 @@ const clockFullFmt=new Intl.DateTimeFormat('en-IN',{
   hour:'2-digit',
   minute:'2-digit',
   second:'2-digit',
-  hour12:false,
+  hourCycle:'h23',
 })
 
 const clockDateFmt=new Intl.DateTimeFormat('en-IN',{
@@ -58,7 +58,7 @@ export function UtilityPanel({utility,lighting,brightness,hydrationMin,setLighti
   },[utility])
 
   const weatherBadge=weather.tempC!==null
-    ?`${weather.tempC}°C · ${conditionLabel(weather.condition)}`
+    ?`${weather.tempC}°C · ${weather.status==='stale'?'LAST KNOWN':conditionLabel(weather.condition)}`
     :'TEMP — / WEATHER UNAVAILABLE'
 
   return <dialog ref={dialog} className="utility-panel" data-utility={utility}
@@ -95,7 +95,7 @@ export function UtilityPanel({utility,lighting,brightness,hydrationMin,setLighti
         <span>BENGALURU WEATHER</span>
         <b>{weatherBadge}</b>
       </div>
-      <small>{weather.source}</small>
+      <small>{weather.source.startsWith('Open-Meteo')?<a href="https://open-meteo.com/">{weather.source}</a>:weather.source}</small>
     </div>:<div className="utility-body">
       <div className="rgb-grid" role="group" aria-label="Lighting moods">
         {MOOD_LIST.map(m=><button key={m.id} className="rgb-mood" data-mood={m.id}

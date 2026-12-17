@@ -78,35 +78,6 @@ function drawWindowCanvas(canvas: HTMLCanvasElement, snap: WeatherSnapshot) {
     ctx.restore()
   }
 
-  // Distinct Bengaluru right-window silhouette: mid-rise apartments, rooftop water tank, lush rain-trees
-  ctx.fillStyle = p.city
-  ctx.fillRect(8, 255, 76, h - 255)
-  ctx.fillRect(112, 222, 92, h - 222)
-  ctx.fillRect(222, 248, 88, h - 248)
-  // Rooftop water tank silhouette (classic Bengaluru terrace detail)
-  ctx.fillRect(138, 200, 28, 22)
-  ctx.fillRect(142, 194, 20, 6)
-
-  // Window lights
-  ctx.save()
-  ctx.fillStyle = p.litWin
-  ctx.globalAlpha = p.litAlpha
-  for (let row = 0; row < 5; row++) {
-    for (let col = 0; col < 3; col++) {
-      if ((row + col) % 2 === 0) ctx.fillRect(124 + col * 24, 240 + row * 24, 11, 11)
-      if ((row * 2 + col) % 3 === 0) ctx.fillRect(234 + col * 24, 265 + row * 22, 10, 10)
-    }
-  }
-  ctx.restore()
-
-  // Foreground tropical tree canopy
-  ctx.fillStyle = p.tree
-  ctx.beginPath()
-  ctx.arc(58, 342, 54, 0, Math.PI * 2)
-  ctx.arc(165, 355, 48, 0, Math.PI * 2)
-  ctx.arc(266, 344, 46, 0, Math.PI * 2)
-  ctx.fill()
-
   if (snap.condition === 'rain' || snap.condition === 'heavy_rain' || snap.condition === 'thunder' || snap.condition === 'fog') {
     ctx.fillStyle = 'rgba(185, 200, 220, 0.22)'
     ctx.fillRect(0, 0, w, h)
@@ -122,30 +93,81 @@ function drawBalconyCanvas(canvas: HTMLCanvasElement, snap: WeatherSnapshot) {
   ctx.fillStyle = g
   ctx.fillRect(0, 0, w, h)
 
-  // Distinct left-balcony composition (terraces & angled blocks descending left->right)
-  ctx.fillStyle = p.city
-  ctx.fillRect(0, 210, 82, h - 210)
-  ctx.fillRect(92, 244, 70, h - 244)
-  ctx.fillRect(174, 198, 82, h - 198)
-
-  ctx.save()
-  ctx.fillStyle = p.litWin
-  ctx.globalAlpha = p.litAlpha
-  for (let i = 0; i < 12; i++) {
-    ctx.fillRect(16 + (i % 3) * 20, 226 + Math.floor(i / 3) * 26, 9, 12)
-    ctx.fillRect(188 + (i % 2) * 24, 218 + Math.floor(i / 2) * 24, 10, 10)
-  }
-  ctx.restore()
-
-  ctx.fillStyle = p.tree
-  ctx.beginPath()
-  ctx.arc(118, 336, 44, 0, Math.PI * 2)
-  ctx.arc(225, 348, 38, 0, Math.PI * 2)
-  ctx.fill()
-
   if (snap.condition === 'rain' || snap.condition === 'heavy_rain' || snap.condition === 'thunder' || snap.condition === 'fog') {
     ctx.fillStyle = 'rgba(180, 195, 215, 0.24)'
     ctx.fillRect(0, 0, w, h)
+  }
+}
+
+// Local to each existing aperture. These are actual depth layers, not a picture
+// of buildings on the sky plane, and do not participate in camera fitting or picking.
+function createVista(parent: T.Group, balcony: boolean) {
+  const root = new T.Group()
+  root.userData.decoration = true
+  root.name = balcony ? 'balcony_depth_layers' : 'window_residential_depth_layers'
+  parent.add(root)
+  const walls = new T.MeshBasicMaterial()
+  const sides = new T.MeshBasicMaterial()
+  const glass = new T.MeshBasicMaterial()
+  const leaves = new T.MeshBasicMaterial()
+  const box = new T.BoxGeometry()
+  const sphere = new T.IcosahedronGeometry(1, 2)
+  const groups = new Map<T.Material, { geometry: T.BufferGeometry; objects: T.Object3D[] }>()
+  function add(material: T.Material, x: number, y: number, z: number, w: number, h: number, d: number, leaf = false) {
+    const o = new T.Object3D()
+    o.position.set(x, y, z)
+    o.scale.set(w, h, d)
+    o.rotation.z = leaf ? Math.sin(x * 42) * .35 : 0
+    o.updateMatrix()
+    if (!groups.has(material)) groups.set(material, { geometry: leaf ? sphere : box, objects: [] })
+    groups.get(material)!.objects.push(o)
+  }
+  const buildings = balcony
+    ? [[-.28,.21,.14],[-.11,.25,.10],[.04,.19,.14],[.22,.29,.15],[.34,.17,.10]]
+    : [[-.30,.28,.13],[-.15,.20,.11],[0,.31,.15],[.16,.24,.12],[.29,.22,.12]]
+  for (const [i, [x, h, w]] of buildings.entries()) {
+    const y = -.35, z = i % 2 ? -.137 : -.158
+    add(sides,x,y+h/2,z,w,h,.060)
+    add(walls,x-.004,y+h/2,z+.030,w-.012,h,.003)
+    add(sides,x,y+h,z+.009,w+.007,.010,.064)
+    if (i === 2 || i === 3) add(sides,x+.016,y+h+.015,z+.004,.041,.026,.028)
+    for (let floor = 0; floor < Math.floor((h-.025)/.044); floor++) {
+      for (const col of [-1,0,1]) {
+        const px = x + col * w * .27, py = y + h - .027 - floor*.044
+        add(sides,px,py,z+.033,.019,.025,.003)
+        if ((floor + 2*col + i) % 4 !== 0) add(glass,px,py,z+.036,.012,.017,.002)
+      }
+      if (i % 2 === 0) add(sides,x+.017,y+h-.043-floor*.044,z+.042,w*.64,.006,.016)
+    }
+  }
+  for (const [i,x] of (balcony ? [-.31,.08,.29] : [-.29,-.12,.15,.33]).entries()) {
+    const y = -.30 + Math.sin(i*2.3)*.028, z = -.075 - i*.007
+    add(sides,x,y-.055,z,.012,.15,.013)
+    for (let n=0;n<8;n++) {
+      const a=n*2.399
+      const r=.035+(n%4)*.009
+      add(leaves,x+Math.cos(a)*.048,y+Math.sin(a)*.024+(n%3)*.014,z+Math.sin(n*1.7)*.016,r*1.16,r*.70,r*.56,true)
+    }
+  }
+  for (const [mat,{geometry,objects}] of groups) {
+    const mesh = new T.InstancedMesh(geometry,mat,objects.length)
+    mesh.userData.decoration = true
+    objects.forEach((o,i)=>mesh.setMatrixAt(i,o.matrix))
+    mesh.computeBoundingSphere()
+    root.add(mesh)
+  }
+  const target = [new T.Color(),new T.Color(),new T.Color(),new T.Color()]
+  const materials = [walls,sides,glass,leaves]
+  return {
+    setPalette(p: ReturnType<typeof skyPalette>, phase: DayPhase, immediate: boolean) {
+      target[0].set(p.city).lerp(new T.Color(p.bot),phase==='day'?.26:.10)
+      target[1].set(p.city).multiplyScalar(.68)
+      target[2].set(p.city).lerp(new T.Color(p.litWin),p.litAlpha*.59)
+      target[3].set(p.tree)
+      if (immediate) materials.forEach((m,i)=>m.color.copy(target[i]))
+    },
+    tick(dt: number) { materials.forEach((m,i)=>m.color.lerp(target[i],1-Math.exp(-dt*3))) },
+    dispose() { parent.remove(root); box.dispose(); sphere.dispose(); materials.forEach(m=>m.dispose()) },
   }
 }
 
@@ -200,6 +222,8 @@ export function createOutdoors(desk: Desk) {
   const winMat = winSky.material as T.MeshBasicMaterial
   const balcMat = balcSky.material as T.MeshBasicMaterial
 
+  const winVista = createVista(win, false)
+  const balcVista = createVista(balc, true)
   const winRain = createRainField(0.46, 0.78, 42, -0.07)
   win.add(winRain.lines)
   const balcRain = createRainField(0.32, 0.74, 28, -0.04)
@@ -220,7 +244,11 @@ export function createOutdoors(desk: Desk) {
   ) {
     const key = snap.dayPhase + '|' + snap.condition
     if (key !== lastKey) {
+      const previous = lastKey
       lastKey = key
+      const palette = skyPalette(snap.dayPhase, snap.condition)
+      winVista.setPalette(palette, snap.dayPhase, !previous || opts.reduced)
+      balcVista.setPalette(palette, snap.dayPhase, !previous || opts.reduced)
       if (winMat.map?.image instanceof HTMLCanvasElement) {
         drawWindowCanvas(winMat.map.image, snap)
         winMat.map.needsUpdate = true
@@ -233,6 +261,8 @@ export function createOutdoors(desk: Desk) {
 
     const dt = prevNow ? Math.min(0.1, (now - prevNow) / 1000) : 0.016
     prevNow = now
+    winVista.tick(dt)
+    balcVista.tick(dt)
 
     const rainy = snap.condition === 'rain' || snap.condition === 'heavy_rain' || snap.condition === 'thunder'
     const animateWeather = !opts.reduced && !opts.hidden
@@ -302,6 +332,7 @@ export function createOutdoors(desk: Desk) {
   return {
     update,
     dispose() {
+      winVista.dispose(); balcVista.dispose()
       winRain.geo.dispose(); winRain.mat.dispose()
       balcRain.geo.dispose(); balcRain.mat.dispose()
       winBird.traverse(n => {

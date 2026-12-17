@@ -44,14 +44,32 @@ function room(k:Kit) {
     c.fillStyle='#ffe29c';for(let i=0;i<14;i++)c.fillRect(24+(i*37)%200,230+(i*29)%110,7,10)
   }))
   balcSky.userData.roomExtent=true
-  box(balc,[0,-.32,.14],[.42,.022,.28],trim).userData.roomExtent=true // terrace lip
-  box(balc,[0,-.02,.20],[.40,.016,.02],ink).userData.roomExtent=true // railing top
-  for(const rx of [-.14,-.04,.06,.16])box(balc,[rx,-.17,.20],[.012,.30,.012],ink).userData.roomExtent=true
-  // Small outdoor bistro table + ashtray + closed pack (non-interactive per V3-06)
-  box(balc,[.04,-.18,.08],[.15,.014,.14],'#3e3a48').userData.roomExtent=true
-  cyl(balc,[.04,-.25,.08],.012,.14,ink,10).userData.roomExtent=true
-  cyl(balc,[.01,-.166,.09],.018,.012,'#9fa2ac',12).userData.roomExtent=true
-  box(balc,[.07,-.164,.08],[.022,.018,.012],'#d8d2c7').userData.roomExtent=true
+  const balMetal=new T.MeshStandardMaterial({ color:'#414958', roughness:.44, metalness:.37 })
+  const tileA=new T.MeshStandardMaterial({ color:'#68616a', roughness:.88 })
+  const tileB=new T.MeshStandardMaterial({ color:'#726b70', roughness:.92 })
+  const ashGlaze=new T.MeshStandardMaterial({ color:'#777886', roughness:.31, metalness:.12 })
+  box(balc,[0,-.32,.14],[.42,.022,.28],trim).userData.roomExtent=true
+  for(let row=0;row<3;row++) for(let col=0;col<5;col++){
+    box(balc,[(col-2)*.082,-.306,.062+row*.085],[.080,.007,.082],(col+row)%3===0?tileA:tileB)
+  }
+  box(balc,[0,-.02,.20],[.42,.020,.026],balMetal,.004).userData.roomExtent=true
+  box(balc,[0,-.268,.20],[.40,.010,.015],balMetal,.002)
+  for(const rx of [-.19,-.14,-.09,-.04,.01,.06,.11,.16,.19]){
+    const end=Math.abs(rx)>.18
+    box(balc,[rx,-.166,.20],[end?.017:.007,.28,end?.018:.009],balMetal,.001).userData.roomExtent=true
+    if(end)box(balc,[rx,-.298,.20],[.032,.006,.032],balMetal,.002)
+  }
+  // Non-interactive pedestal table, ceramic ashtray and closed pack.
+  cyl(balc,[.04,-.178,.081],.079,.014,'#5f4640',32).userData.roomExtent=true
+  cyl(balc,[.04,-.241,.081],.009,.125,'#414958',16).userData.roomExtent=true
+  cyl(balc,[.04,-.300,.081],.055,.010,'#414958',24)
+  cyl(balc,[.015,-.166,.098],.018,.006,'#777886',24).userData.roomExtent=true
+  const rim=new T.Mesh(new T.TorusGeometry(.015,.0024,8,28),ashGlaze)
+  rim.rotation.x=-Math.PI/2;rim.position.set(.015,-.162,.098)
+  rim.userData.decoration=true;balc.add(rim)
+  const pack=box(balc,[.075,-.167,.082],[.026,.008,.017],'#cbc4b6',.001)
+  pack.rotation.y=-.21;pack.userData.roomExtent=true
+  box(balc,[.078,-.1625,.083],[.009,.001,.015],'#815151',.0002).rotation.y=-.21
 
   // Left curtain (toggles balcony reveal + title sync)
   const leftCurtain=object('left_curtain',wall,[-.98,.47,.035],[0,.02,.025])

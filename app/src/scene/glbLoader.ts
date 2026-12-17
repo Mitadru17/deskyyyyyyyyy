@@ -20,7 +20,8 @@ export interface LoadedModelsHandle {
 function tagProxyChildren(target: T.Object3D, visible: boolean) {
   function walk(node: T.Object3D) {
     if (node !== target && (node.userData?.id || node.userData?.ownModel)) return
-    if (node.userData?.proxyVisual) node.visible = visible
+    // The clock’s emissive canvas is real UI, not a replaceable proxy.
+    if (node.userData?.proxyVisual && node.name !== 'clock_face') node.visible = visible
     for (const child of node.children) walk(child)
   }
   walk(target)

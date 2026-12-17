@@ -31,13 +31,19 @@ export interface WeatherSnapshot {
 
 const CACHE_KEY = 'mury.weather.v1'
 const CACHE_TTL_MS = 15 * 60 * 1000
-const FETCH_TIMEOUT_MS = 5000
+const FETCH_TIMEOUT_MS = 8000
+const MAX_WEATHER_AGE_MS = 45 * 60 * 1000
+
+function recentObservation(iso: string | null, now = Date.now()) {
+  const age = iso ? now - Date.parse(iso) : Infinity
+  return age >= -CACHE_TTL_MS && age <= MAX_WEATHER_AGE_MS
+}
 
 const hourFmt = new Intl.DateTimeFormat('en-IN', {
   timeZone: creator.timezone,
   hour: '2-digit',
   minute: '2-digit',
-  hour12: false,
+  hourCycle: 'h23',
 })
 
 export function getBengaluruHour(now = new Date()): number {
@@ -95,6 +101,7 @@ class BengaluruWeatherStore {
   private snap: WeatherSnapshot
   private timer: number | null = null
   private started = false
+  private fetchTimer: number | null = null
 
   constructor() {
     this.snap = this.initialSnapshot()
@@ -133,7 +140,7 @@ class BengaluruWeatherStore {
       }
     }
 
-    if (weather) {
+    if (weather && weather !== 'live') {
       const cond = normalizeFixtureCondition(weather)
       const tempByCond: Record<WeatherCondition, number | null> = {
         clear: dayPhase === 'night' ? 21 : 27,
@@ -166,7 +173,7 @@ class BengaluruWeatherStore {
     // Check fresh 15-min cache before issuing a network call
     try {
       const cached = JSON.parse(sessionStorage.getItem(CACHE_KEY) ?? 'null')
-      if (cached && typeof cached.fetchedMs === 'number' && Date.now() - cached.fetchedMs < CACHE_TTL_MS && cached.snap) {
+      if (cached && typeof cached.fetchedMs === 'number' && Date.now() - cached.fetchedMs < CACHE_TTL_MS && cached.snap && recentObservation(cached.snap.observedAt)) {
         return {
           ...cached.snap,
           status: 'cached',
@@ -218,9 +225,8 @@ class BengaluruWeatherStore {
   async fetchLive(force = false) {
     const { weather, hour } = this.readOverrides()
     if (weather && weather !== 'live') return // Deterministic test fixture active
-    if (typeof navigator !== 'undefined' && navigator.webdriver && weather !== 'live') return
 
-    if (!force && this.snap.status === 'cached' && this.snap.fetchedAt) {
+    if (!force && (this.snap.status === 'cached' || this.snap.status === 'live') && this.snap.fetchedAt) {
       const age = Date.now() - Date.parse(this.snap.fetchedAt)
       if (age < CACHE_TTL_MS) return
     }
@@ -229,7 +235,7 @@ class BengaluruWeatherStore {
     const tid = window.setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS)
     try {
       const url = `https://api.open-meteo.com/v1/forecast?latitude=${creator.lat}&longitude=${creator.lon}&current=temperature_2m,weather_code,cloud_cover,precipitation,is_day&daily=sunrise,sunset&timezone=Asia%2FKolkata&forecast_days=1`
-      const res = await fetch(url, { signal: ctrl.signal })
+      const res = await fetch(url, { signal: ctrl.signal, credentials: 'omit', referrerPolicy: 'no-referrer' })
       if (!res.ok) throw new Error('HTTP ' + res.status)
       const json = await res.json()
       const cur = json?.current
@@ -237,10 +243,12 @@ class BengaluruWeatherStore {
       const localHour = hour ?? getBengaluruHour()
       const dayPhase = dayPhaseForHour(localHour)
       const fetchedAt = new Date().toISOString()
+      const observedAt = typeof cur.time === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(cur.time) ? cur.time + '+05:30' : null
+      if (!recentObservation(observedAt) || !Number.isFinite(cur.temperature_2m) || json.current_units?.temperature_2m !== '°C') throw new Error('Invalid or expired Bengaluru weather')
       const next: WeatherSnapshot = {
         city: creator.city,
         timezone: creator.timezone,
-        observedAt: typeof cur.time === 'string' ? cur.time : fetchedAt,
+        observedAt,
         fetchedAt,
         tempC: typeof cur.temperature_2m === 'number' ? Math.round(cur.temperature_2m) : null,
         condition: mapWmoCode(cur.weather_code),
@@ -261,8 +269,8 @@ class BengaluruWeatherStore {
     } catch {
       const localHour = hour ?? getBengaluruHour()
       const dayPhase = dayPhaseForHour(localHour)
-      if (this.snap.tempC !== null && this.snap.status === 'live') {
-        this.snap = { ...this.snap, status: 'stale', localHour, dayPhase }
+      if (this.snap.tempC !== null && recentObservation(this.snap.observedAt)) {
+        this.snap = { ...this.snap, status: 'stale', source: 'Open-Meteo (last known)', localHour, dayPhase }
       } else {
         this.snap = {
           city: creator.city,
@@ -292,6 +300,7 @@ class BengaluruWeatherStore {
     this.started = true
     void this.fetchLive(false)
     this.timer = window.setInterval(() => this.refreshClock(), 30000)
+    this.fetchTimer = window.setInterval(() => { if(!document.hidden)void this.fetchLive() }, CACHE_TTL_MS)
     document.addEventListener('visibilitychange', this.onVisible)
   }
 
@@ -307,6 +316,8 @@ class BengaluruWeatherStore {
     this.started = false
     if (this.timer !== null) window.clearInterval(this.timer)
     this.timer = null
+    if(this.fetchTimer !== null)window.clearInterval(this.fetchTimer)
+    this.fetchTimer = null
     document.removeEventListener('visibilitychange', this.onVisible)
   }
 }

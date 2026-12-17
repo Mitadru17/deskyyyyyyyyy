@@ -1,0 +1,28 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import * as T from 'three'
+import { createOutdoors } from '../src/scene/outdoors.ts'
+
+test('outdoor vistas are separate depth layers and remain compatible with rain', () => {
+  const win = new T.Group(), balc = new T.Group()
+  const winSky = new T.Mesh(new T.PlaneGeometry(), new T.MeshBasicMaterial())
+  const balcSky = new T.Mesh(new T.PlaneGeometry(), new T.MeshBasicMaterial())
+  const [sillPot, plantU, plantL, bigPlant] = Array.from({ length: 4 }, () => new T.Group())
+  const effect = createOutdoors({ roomNodes: { win, balc, winSky, balcSky, sillPot, plantU, plantL, bigPlant } })
+  globalThis.HTMLCanvasElement = class {}
+  try {
+    effect.update(1000, { dayPhase: 'night', condition: 'rain' }, { reduced: true, rightOpen: true, balconyOpen: true, hidden: false })
+    for (const group of [win, balc]) {
+      const vista = group.children.find(n => n.name.endsWith('depth_layers'))
+      assert.equal(vista.children.length, 4)
+      assert(vista.children.every(n => n.isInstancedMesh && n.count > 1 && n.boundingSphere.radius > 0))
+      assert(group.children.some(n => n.isLineSegments && n.visible))
+    }
+    assert.notEqual(win.children[0].name, balc.children[0].name)
+  } finally {
+    effect.dispose()
+    delete globalThis.HTMLCanvasElement
+  }
+  assert(!win.getObjectByName('window_residential_depth_layers'))
+  assert(!balc.getObjectByName('balcony_depth_layers'))
+})

@@ -6,7 +6,7 @@ const timeFmt=new Intl.DateTimeFormat('en-IN',{
   timeZone:'Asia/Kolkata',
   hour:'2-digit',
   minute:'2-digit',
-  hour12:false,
+  hourCycle:'h23',
 })
 
 const dateFmt=new Intl.DateTimeFormat('en-IN',{
@@ -14,6 +14,7 @@ const dateFmt=new Intl.DateTimeFormat('en-IN',{
   weekday:'short',
   day:'2-digit',
   month:'short',
+  year:'numeric',
 })
 
 export function formatBengaluru(now=new Date()){
@@ -35,7 +36,8 @@ export function mountClockFace(desk:Desk,onUpdate:()=>void){
   const canvas=document.createElement('canvas')
   canvas.width=512
   canvas.height=208
-  const ctx=canvas.getContext('2d')!
+  const ctx=canvas.getContext('2d')
+  if(!ctx){face.position.z=prevZ;return {dispose:()=>{}}}
   const texture=new T.CanvasTexture(canvas)
   texture.colorSpace=T.SRGBColorSpace
   texture.anisotropy=4
@@ -46,9 +48,10 @@ export function mountClockFace(desk:Desk,onUpdate:()=>void){
   let last=''
 
   function draw(){
+    if(!ctx)return
     const {time,date}=formatBengaluru()
     const w=weatherStore.getSnapshot()
-    const weatherText=w.tempC!==null?`${w.tempC}°C · ${conditionLabel(w.condition)}`:'TEMP — / UNAVAILABLE'
+    const weatherText=w.tempC!==null?`${w.tempC}°C · ${w.status==='stale'?'LAST KNOWN':w.status==='fixture'?'TEST':conditionLabel(w.condition)}`:'TEMP — / UNAVAILABLE'
     const key=time+'|'+date+'|'+weatherText
     if(key===last)return
     last=key
@@ -63,7 +66,7 @@ export function mountClockFace(desk:Desk,onUpdate:()=>void){
     ctx.fillText('BENGALURU · IST',22,36)
     ctx.textAlign='right'
     ctx.fillStyle=w.tempC!==null?'#62eaff':'#ff6b9d'
-    ctx.fillText(weatherText,490,36)
+    ctx.fillText(weatherText,490,36,260)
     ctx.textAlign='center'
     ctx.fillStyle='#d8ff4f'
     ctx.font='900 108px Consolas, monospace'
@@ -76,12 +79,15 @@ export function mountClockFace(desk:Desk,onUpdate:()=>void){
   }
 
   draw()
+  const onVisible=()=>{if(!document.hidden)draw()}
+  document.addEventListener('visibilitychange',onVisible)
   const unsub=weatherStore.subscribe(draw)
   const timer=window.setInterval(draw,15000)
 
   return {
     dispose(){
       unsub()
+      document.removeEventListener('visibilitychange',onVisible)
       window.clearInterval(timer)
       face.position.z=prevZ
       face.material.map=prevMap
