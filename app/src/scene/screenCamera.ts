@@ -5,9 +5,21 @@ import type {Desk} from '../scene'
 import {fit,type Projection} from '../view'
 import type {CameraLink,DisplayId,PosterId} from '../state/screen'
 import {SEATING_MS} from '../state/boot'
-import {advanceSeating,chairCameraPath} from './chairCamera'
+import {createSeatParallax} from './seatParallax'
+import {advanceSeating,chairCameraPath,SEAT_DEADLINE_MS} from './chairCamera'
 
 export type ChairMode='standing'|'seating'|null
+
+export function setRoomOverview(camera:PerspectiveCamera,w:number,h:number){
+  const portrait=w/h<1.1
+  camera.aspect=w/h
+  camera.position.set(.08,1.38,portrait?7.15:6.25)
+  camera.lookAt(-.16,.06,-.08)
+  camera.clearViewOffset()
+  camera.fov=portrait?77:55
+  camera.updateProjectionMatrix()
+  camera.updateMatrixWorld()
+}
 
 const DISTANCES:Record<DisplayId,number>={
   monitor:.56,
@@ -116,27 +128,61 @@ export function cameraPath(camera:PerspectiveCamera,desk:Desk,w:number,h:number,
   }
 }
 
-export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,display,shelves,poster,arrive}:CameraLink,reduced:boolean,cleaning=false,chairMode:ChairMode=null,seatArrived?:()=>void){
+export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,display,shelves,poster,arrive}:CameraLink,reduced:boolean,cleaning=false,chairMode:ChairMode=null,seatArrived?:()=>void,roomView=false,headPointer?:{current:{x:number,y:number}}){
   const {camera,size,invalidate}=useThree()
   const targetKey=shelves?'__shelves__':poster?poster:(display??'monitor')
   const path=useRef<ReturnType<typeof cameraPath>|ReturnType<typeof shelvesCameraPath>|ReturnType<typeof posterCameraPath>|null>(null)
   const prevKey=useRef<string>(targetKey)
   const travel=useRef({progress:0,time:0,running:false})
-  const intro=useRef<{mode:'standing'|'seating',elapsed:number,last:number,done:boolean,path:ReturnType<typeof chairCameraPath>}|null>(null)
+  const tour=useRef<{from:PerspectiveCamera,to:PerspectiveCamera,start:number}|null>(null)
+  const toured=useRef(false)
+  const head=useRef<ReturnType<typeof createSeatParallax>|null>(null)
+  const headTiming=useRef({last:0,projected:0,x:0,y:0,pending:false})
+  const headProject=useRef(new Vector3())
+  const intro=useRef<{mode:'standing'|'seating',elapsed:number,last:number,began:number,done:boolean,path:ReturnType<typeof chairCameraPath>,finish:()=>void}|null>(null)
 
   useLayoutEffect(()=>{
     if(!(camera instanceof PerspectiveCamera)||!size.width||!size.height)return
+    head.current?.restore(camera)
+    head.current=null
     if(chairMode){
       const current=chairCameraPath(camera,desk,size.width,size.height)
+      const now=performance.now()
       const earlier=intro.current?.mode===chairMode?intro.current:null
-      intro.current={mode:chairMode,elapsed:earlier?.elapsed??0,last:performance.now(),done:earlier?.done??false,path:current}
-      path.current=null
-      current.apply(chairMode==='seating'?(reduced?1:intro.current.elapsed/SEATING_MS):0)
+      const playback={mode:chairMode,elapsed:earlier?.elapsed??0,last:now,began:earlier?.began??now,
+        done:earlier?.done??false,path:current,finish}
+      function finish(){
+        if(intro.current!==playback||playback.mode!=='seating'||playback.done)return
+        playback.done=true
+        // Always apply the identical seated pose before releasing the boot phase.
+        playback.path.apply(1)
+        invalidate()
+        seatArrived?.()
+      }
+      intro.current=playback;path.current=null
+      current.apply(chairMode==='seating'?(reduced?1:playback.elapsed/SEATING_MS):0)
       invalidate()
       const frame=requestAnimationFrame(()=>project(current.points))
-      return ()=>cancelAnimationFrame(frame)
+      // A stalled demand loop must not trap the visitor on the chair step.
+      const deadline=chairMode==='seating'&&!playback.done
+        ? window.setTimeout(finish,Math.max(0,reduced?0:SEAT_DEADLINE_MS-(now-playback.began)))
+        : undefined
+      return ()=>{cancelAnimationFrame(frame);window.clearTimeout(deadline)}
     }
-    intro.current=null;desk.roomNodes.gamingChair.visible=false
+    intro.current=null
+    if(roomView){
+      const from=camera.clone(),to=camera.clone()
+      setRoomOverview(to,size.width,size.height)
+      tour.current={from,to,start:performance.now()}
+      toured.current=true
+      desk.roomNodes.gamingChair.visible=true
+      invalidate()
+      return
+    }
+    const fromRoom=toured.current?camera.clone():null
+    toured.current=false
+    tour.current=null
+    desk.roomNodes.gamingChair.visible=false
     if(prevKey.current!==targetKey){
       travel.current.progress=0
       prevKey.current=targetKey
@@ -148,10 +194,11 @@ export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,dis
         :cameraPath(camera,desk,size.width,size.height,display??'monitor',cleaning)
     path.current=current
     current.apply(travel.current.progress)
+    if(fromRoom)tour.current={from:fromRoom,to:camera.clone(),start:performance.now()}
     invalidate()
     let frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(()=>project(current.points))})
     return ()=>cancelAnimationFrame(frame)
-  },[camera,desk,project,size.width,size.height,targetKey,shelves,poster,display,invalidate,cleaning,chairMode,reduced])
+  },[camera,desk,project,size.width,size.height,targetKey,shelves,poster,display,invalidate,cleaning,chairMode,reduced,seatArrived,roomView])
 
   useLayoutEffect(()=>{
     const current=path.current
@@ -169,22 +216,62 @@ export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,dis
   },[mode,targetKey,shelves,arrive,size.width,size.height,reduced,invalidate])
 
   useFrame(()=>{
+    const room=tour.current
+    if(room&&camera instanceof PerspectiveCamera){
+      const t=reduced?1:MathUtils.smootherstep(performance.now()-room.start,0,640)
+      const a=room.from.view,b=room.to.view
+      camera.position.lerpVectors(room.from.position,room.to.position,t)
+      camera.quaternion.slerpQuaternions(room.from.quaternion,room.to.quaternion,t)
+      camera.fov=MathUtils.lerp(room.from.fov,room.to.fov,t)
+      camera.setViewOffset(size.width,size.height,MathUtils.lerp(a?.offsetX??0,b?.offsetX??0,t),MathUtils.lerp(a?.offsetY??0,b?.offsetY??0,t),size.width,size.height)
+      camera.updateMatrixWorld()
+      if(t===1)tour.current=null
+      else invalidate()
+      return
+    }
+    if(roomView)return
     const seat=intro.current
     if(seat){
       if(seat.mode==='seating'&&!seat.done){
         const now=performance.now()
         seat.elapsed=reduced?SEATING_MS:advanceSeating(seat.elapsed,now-seat.last)
         seat.last=now
-        seat.path.apply(seat.elapsed/SEATING_MS)
-        if(seat.elapsed===SEATING_MS){seat.done=true;seatArrived?.()}
-        else invalidate()
+        if(seat.elapsed===SEATING_MS)seat.finish()
+        else{seat.path.apply(seat.elapsed/SEATING_MS);invalidate()}
       }
       return
     }
     const step=travel.current
     const current=path.current
-    if(!step.running||!current)return
     const now=performance.now()
+    const parallaxAllowed=!!headPointer&&!step.running&&mode==='idle'&&!reduced&&!cleaning&&!shelves&&!poster
+      &&camera instanceof PerspectiveCamera&&window.matchMedia('(pointer:fine)').matches
+    if(parallaxAllowed&&headPointer&&camera instanceof PerspectiveCamera){
+      const p=headPointer.current,t=headTiming.current
+      if(!head.current){
+        head.current=createSeatParallax();head.current.capture(camera)
+        t.last=now;t.projected=now;t.x=0;t.y=0;t.pending=false
+      }
+      const changed=p.x!==t.x||p.y!==t.y
+      if(changed||t.pending){
+        const moving=head.current.update(camera,p.x,p.y,now-t.last)
+        t.x=p.x;t.y=p.y;t.pending=moving
+        if(!moving||now-t.projected>=85){
+          const marker=headProject.current
+          const projected:Projection={}
+          for(const [id,node] of desk.anchors){
+            node.getWorldPosition(marker).project(camera)
+            projected[id]={x:(1+marker.x)*size.width/2,y:(1-marker.y)*size.height/2}
+          }
+          project(projected);t.projected=now
+        }
+        if(moving)invalidate()
+      }
+      t.last=now
+      return
+    }
+    if(head.current&&camera instanceof PerspectiveCamera){head.current.restore(camera);head.current=null}
+    if(!step.running||!current)return
     const elapsed=now-step.time
     step.time=now
     const entering=mode==='entering'

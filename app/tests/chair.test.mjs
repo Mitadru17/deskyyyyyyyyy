@@ -12,10 +12,12 @@ test('chair sits on the real floor, accepts mesh hits and lowers to the existing
   const server=await createServer({configFile:false,cacheDir:'.vite-chair-test',server:{middlewareMode:true,watch:null}})
   try{
     const {createScene}=await server.ssrLoadModule('/src/scene.ts')
-    const {chairCameraPath,chairHit,advanceSeating}=await server.ssrLoadModule('/src/scene/chairCamera.ts')
+    const {chairCameraPath,chairHit,advanceSeating,SEAT_DEADLINE_MS}=await server.ssrLoadModule('/src/scene/chairCamera.ts')
     const {fit,pick}=await server.ssrLoadModule('/src/view.ts')
     const {SEATING_MS}=await server.ssrLoadModule('/src/state/boot.ts')
-    assert(advanceSeating(0,1200)<SEATING_MS/10,'one stalled frame cannot complete the sit')
+    assert.equal(advanceSeating(0,16),16,'healthy rendering keeps the real frame delta')
+    assert.equal(advanceSeating(0,1200),SEATING_MS/4,'a stalled draw cannot skip more than a quarter of the sit')
+    assert.equal(SEAT_DEADLINE_MS,SEATING_MS+1250)
     assert.equal(advanceSeating(SEATING_MS-12,20),SEATING_MS)
     const desk=createScene(),chair=desk.roomNodes.gamingChair
     const wheels=chair.children.filter(o=>o.name==='five_star_spoke')

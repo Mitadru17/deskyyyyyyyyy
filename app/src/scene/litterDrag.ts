@@ -11,16 +11,24 @@ export function dropAtOpening(pointer:Vector2, opening:Vector3, radius:number,w:
     const angle=i*Math.PI/8
     return toPixels(opening.clone().add(new Vector3(Math.cos(angle)*radius,0,Math.sin(angle)*radius)).project(camera))
   })
-  let inside=false, closest=Infinity
+  let inside=false, closest=Infinity, upper=-Infinity
   for(let i=0;i<rim.length;i++){
     const a=rim[i],b=rim[(i+1)%rim.length]
     if((a.y>cursor.y)!==(b.y>cursor.y)&&cursor.x<(b.x-a.x)*(cursor.y-a.y)/(b.y-a.y)+a.x)inside=!inside
+    if((a.x<=cursor.x&&cursor.x<=b.x)||(b.x<=cursor.x&&cursor.x<=a.x)){
+      const dx=b.x-a.x
+      upper=Math.max(upper,Math.abs(dx)<1e-8?Math.max(a.y,b.y):a.y+(b.y-a.y)*(cursor.x-a.x)/dx)
+    }
     const edge=b.clone().sub(a),offset=cursor.clone().sub(a)
     const t=MathUtils.clamp(offset.dot(edge)/Math.max(Number.EPSILON,edge.lengthSq()),0,1)
     closest=Math.min(closest,offset.addScaledVector(edge,-t).lengthSq())
   }
   const tolerance=touch?21:16
-  return inside||closest<=tolerance*tolerance
+  const heightAbove=cursor.y-upper
+  // The visitor is releasing paper into the opening from above, not at the bin front.
+  // Extend only the lip's vertical projection; do not make the sides or bottom sticky.
+  const overhead=heightAbove>0&&heightAbove<=tolerance+(touch?30:24)
+  return inside||closest<=tolerance*tolerance||overhead
 }
 
 type Lift={

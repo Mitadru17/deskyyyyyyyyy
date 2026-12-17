@@ -44,6 +44,26 @@ test('physical paper props keep stable hits and the bin has an actual open cavit
       const p=at.clone().project(camera)
       console.log('Stock camera bin mouth NDC',`${w}×${h}`,p.toArray().map(x=>+x.toFixed(3)).join(', '))
     }
+    // At the close seated composition the hanging cloth has room to be grabbed.
+    for(const [w,h] of [[900,514],[390,447],[360,435]]){
+      const camera=new T.PerspectiveCamera()
+      const points=fit(camera,desk,w,h,true)
+      const home=new T.Vector3(-.55,-.087,.472),p=home.clone().project(camera)
+      const px=(1+p.x)*w/2,py=(1-p.y)*h/2
+      assert(px>28&&px<w-28&&py>28&&py<h-28,'cloth hook visible with a grab margin')
+      const ray=new T.Raycaster()
+      ray.setFromCamera(new T.Vector2(p.x,p.y),camera)
+      const distance=camera.position.distanceTo(home)
+      const blocking=ray.intersectObject(desk.root,true).find(hit=>{
+        if(hit.distance>=distance-.01)return false
+        for(let item=hit.object;item;item=item.parent)if(!item.visible||item.userData.decoration)return false
+        return true
+      })
+      assert(!blocking,'no prop occludes the cloth hook')
+      for(const id of ['trash_01','trash_02','trash_03','switch_room','laptop']){
+        assert(Math.hypot(px-points[id].x,py-points[id].y)>30,'cloth does not overlap '+id)
+      }
+    }
     desk.dispose()
   }finally{
     await server.close();delete globalThis.document

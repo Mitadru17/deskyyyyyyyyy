@@ -4,20 +4,25 @@ import { lookup,type Id,type Mode } from './catalog'
 import { dust, paint, poster, slate, randomSequence } from './textures'
 import { addProps, keys } from './props'
 import { addGamingChair } from './chair'
+import { addLounge } from './lounge'
+import { addMinibar } from './scene/minibar'
+import { addMediaSetup } from './scene/mediaSetup'
+import { addEditorialWall } from './scene/editorialWall'
 import { addWasteBin } from './litter'
 import { addDrape } from './scene/curtain'
 import { addPlant } from './scene/plants'
+import { addWindowDaylight } from './scene/windowDaylight'
 
 function room(k:Kit) {
   const {root,box,haze,cord,object,graphic,cyl}=k
   const env=group(root,'obj_environment',[0,0,0])
   const wall=group(env,'wall',[0,0,-.478])
   const wallMat=new T.MeshStandardMaterial({color:'#474758',roughness:.92,metalness:.02})
-  // Split main back wall around balcony cut (left x<-0.86) and right window aperture (x=1.48..1.96, y=0.06..0.88)
+  // Split main back wall around balcony cut (left x<-0.86) and right window aperture (x=1.48..1.96, y=0.16..0.98)
   box(wall,[.31,.42,-.024],[2.34,3,.048],wallMat) // center wall x = -0.86 .. +1.48
   box(wall,[2.82,.42,-.024],[1.72,3,.048],wallMat) // far right x >= 1.96
-  box(wall,[1.72,-.41,-.024],[.48,.94,.048],wallMat) // below window y < 0.06
-  box(wall,[1.72,1.40,-.024],[.48,1.04,.048],wallMat) // above window y > 0.88
+  box(wall,[1.72,-.36,-.024],[.48,1.04,.048],wallMat) // below window y < 0.16
+  box(wall,[1.72,1.45,-.024],[.48,.94,.048],wallMat) // above window y > 0.98
   box(wall,[-2.35,.42,-.024],[2.24,3,.048],wallMat) // far left beyond balcony slice
   box(wall,[-1.06,1.40,-.024],[.48,1.04,.048],wallMat) // lintel above left balcony reveal y > 0.88
 
@@ -64,6 +69,10 @@ function room(k:Kit) {
     box(wall,[2.23+i*.056,.32,.061],[.004,.752,.004],'#35343f',.001).userData.roomExtent=true
   }
   const gamingChair=addGamingChair(k,env)
+  addEditorialWall(wall)
+  addLounge(k,env)
+  addMinibar(k,env)
+  addMediaSetup(k,env)
 
   const wash=haze(wall,[.07,.38,.002],1.81,1.5,'#273cff',.77)
   haze(wall,[.85,.33,.003],1.2,1.43,'#ff885a',.32)
@@ -133,25 +142,45 @@ function room(k:Kit) {
   pack.rotation.y=-.21;pack.userData.roomExtent=true
   box(balc,[.103,-.1575,-.097],[.009,.001,.015],'#815151',.0002).rotation.y=-.21
 
-  // Left curtain (toggles balcony reveal + title sync)
-  const leftCurtain=object('left_curtain',wall,[-.98,.47,.054],[0,.02,.025])
-  const curtA=new T.MeshStandardMaterial({color:'#1f1e34',roughness:.88,metalness:.01})
-  const curtB=new T.MeshStandardMaterial({color:'#29263c',roughness:.88,metalness:.01})
-  const leftPanels=group(leftCurtain,'left_curtain_panels',[-.04,0,0])
+  // This legacy target ID is kept for stored settings and keyboard shortcuts.
+  const leftCurtain=object('left_curtain',wall,[-.98,.47,.044],[0,.02,.030])
+  leftCurtain.name='obj_left_curtain'
+  const leftPanels=group(leftCurtain,'balcony_sliding_door',[-.04,0,0])
   leftPanels.userData.excludeFit=true
-  const shapeLeft=addDrape(leftPanels,.35,.84,6)
-  shapeLeft(0)
-  box(leftCurtain,[-.085,.43,-.004],[.46,.009,.013],ink) // fixed track rod defines constant fit envelope
-
-  // Far-left decorative drape extending left of balcony reveal
-  for(let i=0;i<8;i++){
-    const ext=box(wall,[-1.28-i*.055,.52,.010],[.065,2.2,.052],i%2?curtA:curtB,.018)
-    ext.userData.decoration=true
-    ext.userData.roomExtent=true
+  const doorOak=new T.MeshStandardMaterial({
+    color:'#7f5743',roughness:.77,metalness:0,
+    map:paint(96,256,ctx=>{
+      ctx.fillStyle='#e2cabc';ctx.fillRect(0,0,96,256)
+      for(let i=0;i<83;i++){
+        const x=(i*37)%96
+        ctx.strokeStyle=i%5?'rgba(69,37,25,.08)':'rgba(56,32,22,.21)'
+        ctx.lineWidth=i%4===0?1.4:.55
+        ctx.beginPath();ctx.moveTo(x,0)
+        ctx.bezierCurveTo(x+Math.sin(i)*3,83,x+Math.cos(i)*4,174,x,256);ctx.stroke()
+      }
+    }),
+  })
+  const darkDoor='#432c24', rail='#34363a'
+  box(leftPanels,[0,0,0],[.374,.814,.026],doorOak,.003).name='solid opaque timber door'
+  for(const x of [-.166,.166])box(leftPanels,[x,0,.014],[.036,.804,.008],darkDoor,.002)
+  for(const y of [-.383,.382])box(leftPanels,[0,y,.014],[.333,.036,.008],darkDoor,.002)
+  for(const y of [-.266,.009,.283])box(leftPanels,[0,y,.014],[.293,.004,.003],darkDoor)
+  box(leftPanels,[.117,-.015,.019],[.027,.098,.008],darkDoor,.003)
+  box(leftPanels,[.120,-.015,.025],[.012,.083,.012],rail,.003).name='recessed door pull'
+  box(leftCurtain,[-.225,.426,-.003],[.80,.016,.028],rail,.002).name='fixed sliding door rail'
+  const bottomGuide=box(leftCurtain,[-.205,-.413,-.005],[.72,.008,.016],rail,.001)
+  bottomGuide.userData.excludeFit=true
+  for(const x of [-.58,-.25,.14])box(leftCurtain,[x,.425,.013],[.019,.022,.008],rail,.002)
+  for(const x of [-.113,.113])box(leftPanels,[x,.411,0],[.017,.023,.011],rail,.002)
+  function shapeLeft(open:number){
+    leftPanels.position.x=T.MathUtils.lerp(-.04,-.435,open)
+    leftPanels.scale.x=1
   }
+  shapeLeft(0)
 
   // Right window & exterior Bengaluru vista (x = 1.48 .. 1.96, y = 0.06 .. 0.88)
-  const win=group(wall,'right_window',[1.72,.47,0])
+  const win=group(wall,'right_window',[1.72,.57,0])
+  const daylight=addWindowDaylight(k,env,win)
   box(win,[0,-.41,.02],[.50,.032,.11],'#262433',.004) // sill
   box(win,[0,.41,.01],[.50,.028,.07],ink) // header
   box(win,[-.24,0,.01],[.028,.84,.07],ink) // left jamb
@@ -159,7 +188,7 @@ function room(k:Kit) {
   box(win,[0,0,.008],[.016,.80,.025],ink) // center mullion
   box(win,[0,.14,.008],[.46,.016,.025],ink) // transom
   // Window exterior vista (distinct Bengaluru residential trees & distant skyline)
-  const winSky=graphic(win,[0,0,-.19],.70,1.0,paint(320,420,c=>{
+  const winSky=graphic(win,[.075,0,-.19],.94,1.0,paint(320,420,c=>{
     const g=c.createLinearGradient(0,0,0,420)
     g.addColorStop(0,'#1e315c');g.addColorStop(.55,'#355387');g.addColorStop(1,'#7686a6')
     c.fillStyle=g;c.fillRect(0,0,320,420)
@@ -178,7 +207,7 @@ function room(k:Kit) {
 
   // Right curtains (independent animated curtain panels)
   // The hardware is room-side of the sill and pot for the full travel.
-  const rightCurtain=object('right_curtain',wall,[1.72,.47,.13],[.17,.03,.02])
+  const rightCurtain=object('right_curtain',wall,[1.72,.57,.13],[.17,.03,.02])
   const rcLeft=group(rightCurtain,'right_curtain_left',[-.12,0,0])
   const rcRight=group(rightCurtain,'right_curtain_right',[.12,0,0])
   rcLeft.userData.excludeFit=true
@@ -186,7 +215,7 @@ function room(k:Kit) {
   const shapeRightLeft=addDrape(rcLeft,.244,.82,5)
   const shapeRightRight=addDrape(rcRight,.244,.82,5)
   shapeRightLeft(0);shapeRightRight(0)
-  box(rightCurtain,[0,.421,-.005],[.61,.009,.013],ink) // fixed track rod defines constant fit envelope
+  box(rightCurtain,[0,.421,-.005],[.79,.009,.013],ink) // fixed track rod defines constant fit envelope
 
   // Two upper-right floating wall shelves (V3-02)
   const shelves=object('shelves',wall,[1.02,.56,.095],[0,-.115,.09])
@@ -212,7 +241,7 @@ function room(k:Kit) {
 
   // Slim black floor lamp + large indoor plant in right wing
   // Keep the lamp shade ahead of the right curtain's entire travel envelope.
-  const lamp=object('floor_lamp',env,[1.46,0,-.12],[0,.54,.08])
+  const lamp=object('floor_lamp',env,[2.13,0,-.22],[0,.54,.08])
   const lampPole=cyl(lamp,[0,-.09,0],.014,1.32,black,14)
   lampPole.userData.roomExtent=true
   lampPole.userData.proxyVisual=true
@@ -225,10 +254,10 @@ function room(k:Kit) {
   shade.material=shadeMat
   shade.userData.proxyVisual=true
   const lampLight=new T.PointLight('#ffbf78',0,1.9,1.8)
-  lampLight.position.set(1.46,.52,-.08)
+  lampLight.position.set(2.13,.52,-.18)
   root.add(lampLight)
   const winSpill=new T.PointLight('#7fa4ff',.38,1.6,1.8)
-  winSpill.position.set(1.72,.50,-.24)
+  winSpill.position.set(1.72,.60,-.24)
   root.add(winSpill)
 
   const bigPlant=group(env,'floor_plant',[1.64,-.76,-.22])
@@ -300,7 +329,7 @@ function room(k:Kit) {
   light('#ff8d66',.6,[.93,.5,.12],1.18)
   return {
     wall,desk,mat,shelfUpper,shelfLower,leftPanels,rcLeft,rcRight,shapeLeft,shapeRightLeft,shapeRightRight,shadeMat,lampLight,
-    win,winSky,balc,balcSky,sillPot,plantU,plantL,bigPlant,plants:[sillPotModel,plantUModel,plantLModel,bigPlantModel],wasteBin,gamingChair,
+    win,winSky,daylight,balc,balcSky,sillPot,plantU,plantL,bigPlant,plants:[sillPotModel,plantUModel,plantLModel,bigPlantModel],wasteBin,gamingChair,
     light:{key,hemi,wash,bounce,stack,notebook,lampLight,winSpill},
   }
 }

@@ -3,9 +3,10 @@ import {rotation,stories,type StoryId,type Turn} from '../stories'
 import type {Focus} from '../state/screen'
 import './inspection.css'
 
-export function PrintField({id}:{id:StoryId}){
-  const badge=stories[id].badge
-  return <div className="print-field" aria-hidden="true">
+export function PrintField({id}:{id:StoryId|'water_bottle'}){
+  const bottle=id==='water_bottle'
+  const badge=bottle?'WATER BREAK':stories[id].badge
+  return <div className={'print-field'+(bottle?' bottle-print':'')} aria-hidden="true">
     <div className="print-block"/>
     <div className="halo">
       {id==='headphones'&&<div className="grooves"/>}

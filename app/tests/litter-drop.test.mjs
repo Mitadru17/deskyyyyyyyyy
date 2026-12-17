@@ -141,3 +141,18 @@ test('three desktop drag releases can overlap without locking the next paper',as
     globalThis.cancelAnimationFrame=cancel
   }
 })
+
+test('drop corridor accepts a release above the lip but not beside or below it',()=>{
+  const width=390,height=447,opening=new Vector3(.21,-.4,.35)
+  const camera=new PerspectiveCamera(44,width/height,.01,20)
+  camera.position.set(-1.5,.63,2)
+  camera.lookAt(0,.1,0)
+  camera.updateMatrixWorld()
+  const center=opening.clone().project(camera)
+  const at=(x,y)=>new Vector2(center.x+2*x/width,center.y+2*y/height)
+  assert(dropAtOpening(at(0,34),opening,.101,width,height,camera,false),'mouse above center')
+  assert(dropAtOpening(at(0,45),opening,.101,width,height,camera,true),'touch above center')
+  assert(!dropAtOpening(at(0,65),opening,.101,width,height,camera,true),'far above')
+  assert(!dropAtOpening(at(48,34),opening,.101,width,height,camera,true),'above but beyond the side')
+  assert(!dropAtOpening(at(0,-35),opening,.101,width,height,camera,true),'below the opening')
+})

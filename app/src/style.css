@@ -121,3 +121,6 @@ dialog::backdrop{background:#080815cf}
   .entries button{min-height:44px;padding:3px}
   .entries small{display:none}
 }
+
+.room-view-toggle{background:var(--paper)}
+.room-view-toggle[aria-pressed=true]{background:var(--pink)}

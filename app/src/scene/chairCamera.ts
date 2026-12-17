@@ -3,9 +3,11 @@ import type {Desk} from '../scene'
 import {fit} from '../view'
 import {SEATING_MS} from '../state/boot'
 
-// A stalled frame can slow the motion, but cannot skip the user past the chair.
+export const SEAT_DEADLINE_MS=SEATING_MS+1250
+
+// Catch up on decodable slow frames without stepping through the entire sit in one draw.
 export function advanceSeating(elapsed:number,frameMs:number){
-  return Math.min(SEATING_MS,elapsed+MathUtils.clamp(frameMs,0,76))
+  return Math.min(SEATING_MS,elapsed+MathUtils.clamp(frameMs,0,SEATING_MS/4))
 }
 
 export function chairHit(chair:Desk['roomNodes']['gamingChair'],ray:Raycaster,camera:PerspectiveCamera,ndc:Vector2){

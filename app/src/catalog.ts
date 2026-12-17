@@ -24,7 +24,7 @@ export const sections = [
   ['Wall', [['poster_01', 'Print 01'], ['poster_02', 'Print 02'], ['poster_03', 'Print 03']]],
   ['Room & shelves', [
     ['shelves', 'Wall shelves'], ['speaker', 'Shelf speaker'], ['floor_lamp', 'Floor lamp'],
-    ['right_curtain', 'Window curtains'], ['left_curtain', 'Balcony curtain'],
+    ['right_curtain', 'Window curtains'], ['left_curtain', 'Balcony sliding door'],
   ]],
 ] as const
 export type Id = (typeof sections)[number][1][number][0]

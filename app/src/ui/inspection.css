@@ -103,3 +103,6 @@ main[data-reduced=true] :is(.print-field,.inspector *){animation:none}
   .story-helper{font-size:11px}
   .turn-buttons{gap:6px}
 }
+
+.bottle-print{--story:#122e36;--accent:#8fe2dc;--halo:#29525e}
+.bottle-print .print-block{background:linear-gradient(121deg,#101c29 28%,transparent 28%),repeating-linear-gradient(154deg,transparent 0 28px,#bdf6ef11 29px 30px)}

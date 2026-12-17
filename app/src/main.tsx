@@ -65,6 +65,7 @@ function App(){
   const [selected,choose]=useState<Id|null>(null)
   const [hovered,hover]=useState<Id|null>(null)
   const [labels,showLabels]=useState(false)
+  const [roomView,setRoomView]=useState(false)
   const [page,changePage]=useState(0)
   const [hint,setHint]=useState('')
   const [hydrationMin,setHydrationMin]=useState(0)
@@ -119,6 +120,7 @@ function App(){
     send({type:'REMOVE_TRASH',id})
   }
   function locate(id:Id|null){
+    if(roomView&&id!=='left_curtain'&&id!=='right_curtain')return
     if(explore){
       if(screen.shelvesOpen&&screen.mode==='focused'&&!screen.story&&!screen.utility){
         hover(null);choose(id);screen.open(id)
@@ -166,6 +168,7 @@ function App(){
     dialog.current?.showModal()
   }
   function replay(){
+    setRoomView(false)
     dialog.current?.close();choose(null);hover(null);showLabels(false);changePage(0)
     send({type:'REPLAY_SETUP'})
   }
@@ -198,7 +201,7 @@ function App(){
     function escape(e:KeyboardEvent){
       if(document.querySelector('.design-screen[open],.app-screen[open],.inspector[open],.utility-panel[open]'))return
       if(e.repeat&&(e.key==='Enter'||e.key===' ')&&main.current?.classList.contains('boot'))e.preventDefault()
-      if(e.key==='Escape'&&!dialog.current?.open){choose(null);hover(null);showLabels(false);setHint('')}
+      if(e.key==='Escape'&&!dialog.current?.open){setRoomView(false);choose(null);hover(null);showLabels(false);setHint('')}
     }
     window.addEventListener('keydown',escape)
     return ()=>{window.removeEventListener('keydown',escape);for(const anim of activeFlights)anim.cancel()}
@@ -223,7 +226,7 @@ function App(){
   return <main ref={main} className={(webgl?'live':'still')+(explore?'':' boot')}
     data-story={screen.story??undefined} data-display={screen.display??undefined}
     data-poster={screen.posterFocus??undefined}
-    data-zone={screen.zone} data-shelves={screen.shelvesOpen}
+    data-room-view={roomView} data-zone={screen.zone} data-shelves={screen.shelvesOpen}
     data-screen={screen.mode} data-phase={phase} data-bank={state.bank}
     data-mood={saved.preferences.lighting} data-room-light={effectiveRoomLight} data-lamp-on={saved.preferences.lampOn}
     data-right-curtain={saved.preferences.rightCurtainOpen?'open':'closed'}
@@ -233,18 +236,21 @@ function App(){
     {explore&&<>
       <header><h1>MURY <span>/ DESK ARCHIVE</span></h1>
         <div className="edition">
+          {webgl&&<button type="button" className="balcony-toggle room-view-toggle" aria-pressed={roomView}
+            onClick={()=>{hover(null);choose(null);setRoomView(v=>!v)}}>{roomView?'Sit at desk':'Stand up'}</button>}
           <button className="balcony-toggle" aria-pressed={saved.preferences.balconyOpen} onClick={()=>locate('left_curtain')}>
             {saved.preferences.balconyOpen?'Close balcony ↙':'Open balcony ↗'}
           </button>
           VOL. 01 <b className={state.stamp?'stamp':''}>{state.stamp?'COMPLETE':'EXPLORE THE DESK'}</b>
         </div>
       </header>
-      <Title/>
+      {!roomView&&<Title/>}
     </>}
     {screen.story&&<PrintField id={screen.story}/>}
+    {webgl&&screen.utility==='water_bottle'&&<PrintField id="water_bottle"/>}
     <section className={'stage'+(hovered?' targeting':'')} aria-label="Mitadru’s desk">
       {webgl?<Recovery fail={fail}><Suspense fallback={null}>
-        <Stage screen={screen} state={state} mood={MOOD_MAP[saved.preferences.lighting]}
+        <Stage screen={screen} roomView={roomView} state={state} mood={MOOD_MAP[saved.preferences.lighting]}
           brightness={saved.preferences.rgbIntensity} roomLightOn={saved.preferences.roomLightOn} lampOn={saved.preferences.lampOn}
           rightCurtainOpen={saved.preferences.rightCurtainOpen} balconyOpen={saved.preferences.balconyOpen}
           speakerPlaying={audio.actualPlaying} speakerVolume={audio.volume} weather={weather} onVolumeSave={setMusicVolume}
@@ -266,7 +272,7 @@ function App(){
         style={{left:points.chair.x,top:points.chair.y}}>Sit here</span>}
       {webgl&&cleaning&&points.waste_bin&&<span className="waste-cue" data-waste-opening
         style={{left:points.waste_bin.x,top:points.waste_bin.y}} aria-hidden="true">BIN</span>}
-      {webgl&&explore&&visible.map(({id,label,number})=>{
+      {webgl&&explore&&!roomView&&visible.map(({id,label,number})=>{
         const point=points[id]
         if(!point)return null
         const enabled=labels||active===id
@@ -296,18 +302,18 @@ function App(){
     </div>}
     {!explore&&phase!=='loading'&&<button className="skip" onClick={()=>send({type:'SKIP_SETUP'})}>Skip setup ↗</button>}
     {explore&&<>
-    <div className="shortcuts" aria-label="Display shortcuts">
+    {!roomView&&<div className="shortcuts" aria-label="Display shortcuts">
       {visible.slice(0,4).map(t=><button key={t.id} data-shortcut={t.id} onClick={()=>locate(t.id)}>{t.number} / {t.info}</button>)}
-    </div>
+    </div>}
     <footer>
       <div className="readout" role="status" data-selection={active??''}>
         {item?<><b>{item.number}</b><strong>{item.label}</strong><code>{hintLabel(item.id)}</code></>:
-          <><b>+</b><strong>{webgl?'Explore the desk':'Static preview'}</strong><code>19 objects</code></>}
+          <><b>+</b><strong>{roomView?'Explore the room':webgl?'Explore the desk':'Static preview'}</strong><code>19 objects</code></>}
       </div>
       <div className="controls">
         <button onClick={replay}>Replay setup</button>
         {webgl&&<button className="toggle labels" aria-pressed={labels} onClick={()=>showLabels(!labels)}>Labels</button>}
-        <button data-next="true" className="index" onClick={open}>Object index <span>↗</span></button>
+        {!roomView&&<button data-next="true" className="index" onClick={open}>Object index <span>↗</span></button>}
       </div>
     </footer>
     <dialog ref={dialog} aria-labelledby="idx" onClick={e=>{if(e.target===dialog.current) dialog.current.close()}}>

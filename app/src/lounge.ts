@@ -1,0 +1,83 @@
+import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {group,type Kit,type Vec} from './kit'
+import {paint} from './textures'
+
+export function addLounge(k:Kit,room:T.Group){
+  const {box,mesh,cord}=k
+  const weave=paint(64,64,c=>{
+    c.fillStyle='#a7a29d';c.fillRect(0,0,64,64)
+    for(let n=0;n<64;n+=2){
+      c.fillStyle=n%4?'#c6bdb5':'#89827d';c.fillRect(n,0,1,64)
+      c.fillStyle=n%4?'#e9d7bd45':'#554a4934';c.fillRect(0,n,64,1)
+    }
+  })
+  weave.wrapS=weave.wrapT=T.RepeatWrapping;weave.repeat.set(9,8)
+  const fabric=(color:string)=>new T.MeshStandardMaterial({
+    color,map:weave,bumpMap:weave,bumpScale:.0014,roughness:.93,envMapIntensity:.3,
+  })
+  const sofa=group(room,'two_seat_linen_sofa',[-2.30,-.74,.04])
+  const linen=fabric('#8a8078'),backFabric=fabric('#746b69'),terra=fabric('#92716b')
+  k.contact(sofa,0,0,1.63,.80)
+  const cushion=(parent:T.Group,pos:Vec,size:Vec,r:number,material:T.Material,roll=0,pitch=0)=>{
+    const geo=new RoundedBoxGeometry(...size,5,r)
+    const p=geo.attributes.position
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+      const crown=Math.max(0,1-Math.pow(2*x/size[0],2))*Math.max(0,1-Math.pow(2*z/size[2],2))
+      p.setY(i,y+y/(size[1]/2)*crown*.008)
+    }
+    geo.computeVertexNormals()
+    const shape=mesh(parent,geo,pos,material);shape.rotation.z=roll;shape.rotation.x=pitch;return shape
+  }
+  cushion(sofa,[0,.193,0],[1.51,.21,.66],.055,backFabric)
+  cushion(sofa,[0,.43,-.286],[1.49,.59,.15],.059,backFabric,0,-.09)
+  for(const x of [-.706,.706]){
+    cushion(sofa,[x,.365,-.012],[.153,.405,.685],.061,linen)
+    const s=x<0?-1:1
+    cord(sofa,[[x-s*.046,.562,-.248],[x-s*.05,.565,-.111],[x-s*.05,.565,.056],[x-s*.046,.56,.248]],.0020,'#877d76')
+    for(const z of [-.245,.249]){
+      const foot=box(sofa,[x*.915,.052,z],[.045,.104,.045],'#594438',.007)
+      foot.rotation.z=.10*s
+    }
+  }
+  for(const x of [-.311,.311]){
+    cushion(sofa,[x,.322,.035],[.604,.120,.54],.052,linen)
+    cord(sofa,[[x-.28,.328,.238],[x-.247,.332,.298],[x-.114,.334,.304],[x+.114,.334,.304],[x+.247,.332,.298],[x+.28,.328,.238]],.0026,'#73685e')
+    cushion(sofa,[x,.512,-.184],[.594,.333,.154],.073,linen,x<0?-.015:.024,-.11)
+  }
+  cushion(sofa,[-.50,.47,.15],[.24,.243,.09],.042,terra,-.34,-.25)
+
+  function sack(name:string,at:Vec,tall:number,wide:number,deep:number,slant:number,material:T.Material,seamColor:string){
+    const bag=group(room,name,at);k.contact(bag,0,0,wide*2.14,deep*2.15)
+    const surface=(u:number,v:number)=>{
+      const theta=u*2*Math.PI, fullness=Math.pow(Math.sin(Math.PI*v),.65)*(1.16-.5*v)
+      const wrinkles=(.019*Math.sin(theta*5+v*8)+.014*Math.sin(theta*9-v*14))*(1-.75*v)
+      return new T.Vector3(
+        Math.cos(theta)*(fullness+wrinkles)*wide+slant*v*v,
+        tall*v+.016*fullness*Math.cos(theta+v*4),
+        Math.sin(theta)*(fullness+wrinkles)*deep+.065*v*v,
+      )
+    }
+    const geo=new T.PlaneGeometry(1,1,48,36),p=geo.attributes.position
+    for(let i=0;i<p.count;i++){const point=surface(p.getX(i)+.5,p.getY(i)+.5);p.setXYZ(i,point.x,point.y,point.z)}
+    const ix=geo.index!
+    for(let i=0;i<ix.count;i+=3){const a=ix.getX(i+1);ix.setX(i+1,ix.getX(i+2));ix.setX(i+2,a)}
+    geo.computeVertexNormals()
+    mesh(bag,geo,[0,0,0],material).name='asymmetric weighted fabric shell'
+    for(const u of [.12,.52,.83]){
+      const points:Vec[]=Array.from({length:15},(_,i)=>{
+        const v=.07+i*.062,point=surface(u,v)
+        point.x+=Math.cos(u*2*Math.PI)*.0018;point.z+=Math.sin(u*2*Math.PI)*.0018
+        return [point.x,point.y,point.z]
+      })
+      cord(bag,points,.0019,seamColor).name='curved topstitched panel join'
+    }
+    return bag
+  }
+  sack('slouched_olive_bean_bag',[-2.57,-.74,.87],.39,.35,.30,.13,fabric('#666d61'),'#66675e')
+  sack('upright_russet_bean_bag',[-1.80,-.74,1.21],.54,.31,.33,-.09,fabric('#8a6960'),'#856961')
+  for(const name of ['two_seat_linen_sofa','slouched_olive_bean_bag','upright_russet_bean_bag']){
+    room.getObjectByName(name)?.traverse(node=>{node.userData.roomExtent=true;node.userData.decoration=true})
+  }
+}

@@ -79,7 +79,7 @@ export function InspectionPass({desk,focus,id,reduced}:Props){
     pose.apply(camera,s.t,s)
     // Production GLBs can resolve after the lift starts.
     pose.node.traverse(o=>{if(!layers.has(o)){layers.set(o,o.layers.mask);o.layers.set(1)}})
-    const amount=T.MathUtils.smoothstep(s.t,.44,.84)*(bottle?.56:1)
+    const amount=T.MathUtils.smoothstep(s.t,.44,.84)
     const original=scene.background,auto=gl.autoClear,mask=camera.layers.mask
     try{
       gl.autoClear=false

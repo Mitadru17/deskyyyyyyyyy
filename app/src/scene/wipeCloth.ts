@@ -1,6 +1,30 @@
-import { BoxGeometry, CanvasTexture, DoubleSide, Group, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, RepeatWrapping, SRGBColorSpace, TorusGeometry, Vector3, type Object3D } from 'three'
+import { BoxGeometry, CanvasTexture, DoubleSide, Group, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, RepeatWrapping, SRGBColorSpace, TorusGeometry, Vector3, type Object3D, type Ray } from 'three'
 
-export function createWipeCloth(root:Object3D,home?:Vector3){
+const HAND_FRONT=.54, HAND_CLEAR=.13
+const smooth=(x:number)=>x*x*(3-2*x)
+
+/** Keep the carried cloth in front of the desk, even when the finger points below it. */
+export function clothHand(ray:Ray,out:Vector3){
+  const travel=(HAND_FRONT-ray.origin.z)/ray.direction.z
+  ray.at(Number.isFinite(travel)&&travel>0?travel:.42,out)
+  out.z=Math.max(HAND_FRONT,out.z)
+  out.y=Math.max(HAND_CLEAR,out.y)
+  return out
+}
+
+/** Raise the cloth at the front edge before travelling in over the desktop. */
+export function clothRoute(from:Vector3,to:Vector3,t:number,out:Vector3){
+  if(from.y>=HAND_CLEAR-1e-5&&to.y>=HAND_CLEAR-1e-5)return out.lerpVectors(from,to,smooth(t))
+  const departing=from.y<to.y
+  const low=departing?from:to,high=departing?to:from
+  const lift=new Vector3(low.x,HAND_CLEAR,Math.max(low.z,HAND_FRONT))
+  const rise=lift.distanceTo(low),reach=lift.distanceTo(high)
+  const first=Math.max(.30,Math.min(.65,rise/Math.max(1e-6,rise+reach)))
+  const u=departing?t:1-t
+  return u<first?out.lerpVectors(low,lift,smooth(u/first)):out.lerpVectors(lift,high,smooth((u-first)/(1-first)))
+}
+
+export function createWipeCloth(root:Object3D,home?:Vector3,animate?:()=>void){
   const canvas=document.createElement('canvas')
   canvas.width=canvas.height=64
   const ctx=canvas.getContext('2d')!
@@ -43,23 +67,54 @@ export function createWipeCloth(root:Object3D,home?:Vector3){
     root.add(bracket,hook)
   }
   root.add(cloth)
+  const hangingRotation=cloth.quaternion.clone().setFromEuler(cloth.rotation.set(-.11,.07,-.18))
+  const target=new Vector3(), source=new Vector3(), point=new Vector3()
+  const startRotation=cloth.quaternion.clone(),desired=cloth.quaternion.clone()
+  let mode:'hook'|'hand'|'parked'|'screen'='hook', frameId=0, started=0, initialScale=1.48, finalScale=1.48
+  const aim=new Group()
+  let disposed=false
+  function tick(now:number){
+    frameId=0
+    const t=Math.min(1,Math.max(0,(now-started)/310))
+    cloth.position.copy(t===1?target:clothRoute(source,target,t,point))
+    cloth.quaternion.slerpQuaternions(startRotation,desired,smooth(t))
+    cloth.scale.setScalar(initialScale+(finalScale-initialScale)*smooth(t))
+    animate?.()
+    if(t<1)frameId=requestAnimationFrame(tick)
+  }
+  function travel(to:Vector3,rotation:typeof cloth.quaternion,scale:number,next:typeof mode){
+    if(disposed)return
+    target.copy(to);desired.copy(rotation);finalScale=scale
+    cloth.visible=true
+    if(!animate||(!frameId&&mode===next)){
+      cloth.position.copy(target);cloth.quaternion.copy(desired);cloth.scale.setScalar(finalScale)
+      animate?.()
+    }else if(mode!==next){
+      source.copy(cloth.position);startRotation.copy(cloth.quaternion);initialScale=cloth.scale.x
+      started=performance.now()
+      if(!frameId)frameId=requestAnimationFrame(tick)
+    }
+    mode=next
+  }
   function hang(){
-    cloth.visible=!!home
-    if(!home)return
-    cloth.position.copy(home)
-    cloth.rotation.set(-.11,.07,-.18)
-    cloth.scale.setScalar(1.48)
+    if(!home){cloth.visible=false;return}
     tip.rotation.set(0,0,0)
+    travel(home,hangingRotation,1.48,'hook')
   }
   hang()
   const x=new Vector3(),y=new Vector3(),z=new Vector3(),center=new Vector3(),frame=new Matrix4()
   return {
     node:cloth,
     carry(position:Vector3,direction:Vector3){
-      cloth.position.copy(root.worldToLocal(position))
-      cloth.lookAt(position.clone().sub(direction))
-      cloth.scale.setScalar(1)
-      cloth.visible=true
+      aim.position.copy(root.worldToLocal(position.clone()))
+      aim.lookAt(position.clone().sub(direction))
+      travel(aim.position,aim.quaternion,1,'hand')
+    },
+    park(){
+      const rest=new Vector3(-.39,.20,.56)
+      aim.position.copy(root.worldToLocal(rest.clone()))
+      aim.lookAt(rest.clone().add(new Vector3(.19,.24,.72)))
+      travel(aim.position,aim.quaternion,1,'parked')
     },
     hang,
     move(surface:Object3D,u:number,v:number,dx:number,dy:number){
@@ -69,15 +124,14 @@ export function createWipeCloth(root:Object3D,home?:Vector3){
       x.setFromMatrixColumn(surface.matrixWorld,0).normalize()
       y.setFromMatrixColumn(surface.matrixWorld,1).normalize()
       z.crossVectors(x,y).normalize()
-      cloth.position.copy(root.worldToLocal(center.addScaledVector(z,.009)))
-      cloth.quaternion.setFromRotationMatrix(frame.makeBasis(x,y,z))
+      aim.position.copy(root.worldToLocal(center.addScaledVector(z,.012)))
+      aim.quaternion.setFromRotationMatrix(frame.makeBasis(x,y,z))
+      travel(aim.position,aim.quaternion,1,'screen')
       const movement=Math.min(1,Math.hypot(dx,dy)*16)
       tip.rotation.z+=((-.23+.29*Math.tanh(dx*15))-tip.rotation.z)*.50
       tip.rotation.x=.07+movement*.17
-      cloth.scale.setScalar(1)
-      cloth.visible=true
     },
     hide(){cloth.visible=false},
-    dispose(){cloth.removeFromParent();bracket.removeFromParent();hook.removeFromParent();bracket.geometry.dispose();hook.geometry.dispose();steel.dispose();pad.dispose();hem.dispose();mat.dispose();seam.dispose();fabric.dispose()},
+    dispose(){disposed=true;if(frameId)cancelAnimationFrame(frameId);cloth.removeFromParent();bracket.removeFromParent();hook.removeFromParent();bracket.geometry.dispose();hook.geometry.dispose();steel.dispose();pad.dispose();hem.dispose();mat.dispose();seam.dispose();fabric.dispose()},
   }
 }

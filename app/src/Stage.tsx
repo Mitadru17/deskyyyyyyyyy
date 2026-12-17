@@ -1,6 +1,6 @@
 import { updatePlants } from './scene/plants'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useLayoutEffect, useRef, useState, type Dispatch } from 'react'
+import { useCallback,useEffect, useLayoutEffect, useRef, useState, type Dispatch } from 'react'
 import { PCFShadowMap, SRGBColorSpace, NoToneMapping, Raycaster, Vector2, Vector3, Plane, PerspectiveCamera, PMREMGenerator, type Camera, type Object3D } from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { createScene } from './scene'
@@ -12,10 +12,11 @@ import { pick, type Projection } from './view'
 import { lighting, type Mood } from './lighting'
 import { loadProductionModels, type LoadedModelsHandle } from './scene/glbLoader'
 import { mountClockFace } from './scene/clockFace'
+import {mountWristwatch} from './scene/wristwatch'
 import { mountDesktopTextures } from './scene/desktopCanvas'
 import { createOutdoors } from './scene/outdoors'
 import { mountLitterDrag } from './scene/litterDrag'
-import { createWipeCloth } from './scene/wipeCloth'
+import { clothHand, createWipeCloth } from './scene/wipeCloth'
 import { weatherStore, type WeatherSnapshot } from './env/weatherProvider'
 import { audioEngine } from './audio/audioEngine'
 import type { Id } from './catalog'
@@ -23,6 +24,7 @@ import { masks, papers, stroke, threshold, type Action, type Boot, type Mask, ty
 
 type Props = {
   screen:Focus
+  roomView:boolean
   state:Boot
   mood:Mood
   brightness:number
@@ -50,12 +52,13 @@ function apertureInView(node:Object3D,camera:Camera){
   return motionPoint.z> -1&&motionPoint.z<1&&Math.abs(motionPoint.x)<1.28&&Math.abs(motionPoint.y)<1.24
 }
 
-function Model({screen,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen,balconyOpen,speakerPlaying,speakerVolume,weather,onVolumeSave,send,reduced,project,choose,sit,hover,fail,clothControl,setClothPicked}:Props & {clothControl:{current:(()=>void)|null},setClothPicked:(value:boolean)=>void}) {
+function Model({screen,roomView,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen,balconyOpen,speakerPlaying,speakerVolume,weather,onVolumeSave,send,reduced,project,choose,sit,hover,fail,clothControl,setClothPicked}:Props & {clothControl:{current:(()=>void)|null},setClothPicked:(value:boolean)=>void}) {
   const [desk]=useState(createScene)
   const [lights]=useState(()=>lighting(desk))
   const [outdoors]=useState(()=>createOutdoors(desk))
   const glbRef=useRef<LoadedModelsHandle|null>(null)
   const idleMotion=useRef(false)
+  const headPointer=useRef({x:0,y:0})
   const {gl,scene,camera,size,invalidate}=useThree()
   useEffect(()=>{
     const pmrem=new PMREMGenerator(gl)
@@ -73,9 +76,10 @@ function Model({screen,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen
     const shadow=desk.light.key.shadow
     shadow.autoUpdate=false
     shadow.needsUpdate=true
-    const handle=loadProductionModels(desk,()=>{shadow.needsUpdate=true;invalidate()})
+    const watch=mountWristwatch(desk,invalidate)
+    const handle=loadProductionModels(desk,()=>{watch.sync();shadow.needsUpdate=true;invalidate()})
     glbRef.current=handle
-    return ()=>{glbRef.current=null;handle.dispose()}
+    return ()=>{glbRef.current=null;watch.dispose();handle.dispose()}
   },[desk,invalidate])
   useEffect(()=>{
     const desktopTex=mountDesktopTextures(desk,invalidate)
@@ -85,6 +89,7 @@ function Model({screen,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen
     const clock=mountClockFace(desk,invalidate)
     return ()=>clock.dispose()
   },[desk,invalidate])
+  const finishSeat=useCallback(()=>send({type:'SEAT_DONE',token:state.token}),[send,state.token])
   useScreenCamera(
     desk,
     project,
@@ -94,7 +99,7 @@ function Model({screen,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen
     reduced,
     state.phase==='cleaning',
     state.phase==='seating'?'seating':['loading','blackout','blink','seat_ready'].includes(state.phase)?'standing':null,
-    ()=>send({type:'SEAT_DONE',token:state.token}),
+    finishSeat,roomView,state.phase==='explore'&&!screen.active?headPointer:undefined,
   )
   const latest=useRef({state,choose,mood,brightness,roomLightOn,lampOn,rightCurtainOpen,balconyOpen,speakerPlaying,speakerVolume,weather})
   useLayoutEffect(()=>{
@@ -123,7 +128,7 @@ function Model({screen,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen
     )
     idleMotion.current=plantMotion||viewMotion
     const ext=outdoors.update(now,w,{reduced:reduced||(!rc&&!bo),rightOpen:rc,balconyOpen:bo,hidden})
-    const moving=lights.update(state,reduced,now,glbRef.current?.emissives,scene,m,b,rl,lo,rc,bo,sp,sv,ext.spillColor,ext.spillMult,glbRef.current?.getSpeakerVolKnob())
+    const moving=lights.update(state,reduced,now,glbRef.current?.emissives,scene,m,b,rl,lo,rc,bo,sp,sv,ext.spillColor,ext.spillMult,glbRef.current?.getSpeakerVolKnob(),w)
     // Do not redraw the static desk shadow map for rain, clocks, camera, or leaf movement.
     if(moving||state.phase==='cleaning')desk.light.key.shadow.needsUpdate=true
     if(moving)invalidate()
@@ -143,13 +148,22 @@ function Model({screen,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen
     canvas.addEventListener('webglcontextlost',fail)
     return ()=>canvas.removeEventListener('webglcontextlost',fail)
   },[gl,fail])
+  const wipeCloth=useRef<ReturnType<typeof createWipeCloth>|null>(null)
+  useEffect(()=>{
+    const cloth=createWipeCloth(scene,new Vector3(-.55,-.087,.472),reduced?undefined:invalidate)
+    wipeCloth.current=cloth
+    invalidate()
+    return ()=>{cloth.dispose();wipeCloth.current=null}
+  },[scene,invalidate,reduced])
   const shelfInteractive=screen.shelvesOpen&&screen.mode==='focused'&&!screen.story&&!screen.utility
   useEffect(()=>{
     if(screen.mode!=='idle'&&!shelfInteractive)return
     const canvas=gl.domElement
     const ray=new Raycaster()
     const cleanup=mountLitterDrag(desk,camera,canvas,{invalidate,reduced,remove:id=>send({type:'REMOVE_TRASH',id})})
-    const cloth=createWipeCloth(scene,new Vector3(-.83,-.087,.472))
+    const liveCloth=wipeCloth.current
+    if(!liveCloth)return
+    const cloth=liveCloth
     const hand=new Vector3()
     let clothPicked=false,clothPointer:number|undefined
     function setTool(picked:boolean){
@@ -160,7 +174,7 @@ function Model({screen,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen
     }
     function carry(e:PointerEvent){
       ray.setFromCamera(ndc(e),camera)
-      cloth.carry(ray.ray.at(1.8,hand),ray.ray.direction)
+      cloth.carry(clothHand(ray.ray,hand),ray.ray.direction)
       invalidate()
     }
     function clothHit(e:PointerEvent){
@@ -171,11 +185,7 @@ function Model({screen,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen
     const toggleTool=()=>{
       if(latest.current.state.phase!=='cleaning')return
       setTool(!clothPicked)
-      if(clothPicked){
-        const selected=desk.objects.get('dust_laptop')?.getObjectByName('dust_mask')
-        if(selected)cloth.move(selected,.18,.18,0,0)
-        else cloth.carry(new Vector3(-.40,.21,.39),new Vector3(0,0,-1))
-      }
+      if(clothPicked)cloth.park()
     }
     clothControl.current=toggleTool
     let drag:{pointer:number,id:Mask,last:UV}|undefined
@@ -297,8 +307,10 @@ function Model({screen,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen
           send({type:'WIPE_SURFACE',id:drag.id,cells:stroke(drag.last,pos,e.pointerType==='touch')})
           drag.last=pos
         }
-      }else if(clothPicked&&e.pointerType!=='touch'&&latest.current.state.phase==='cleaning')carry(e)
-      else if(e.pointerType!=='touch'&&latest.current.state.phase==='explore'){
+      }else if(e.pointerType==='mouse'&&latest.current.state.phase==='explore'&&!roomView){
+        const point=ndc(e)
+        headPointer.current={x:point.x,y:point.y}
+        invalidate()
         lastHover=e
         if(!hoverFrame)hoverFrame=requestAnimationFrame(()=>{
           hoverFrame=0
@@ -309,15 +321,17 @@ function Model({screen,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen
     }
     function cancel(){
       const id=drag?.pointer??cleanup.pointer??clothPointer
+      if(clothPicked&&(drag||clothPointer!==undefined))cloth.park()
       cleanup.release()
       clothPointer=undefined
       drag=undefined;pressed=undefined;chairPressed=false
       if(id!==undefined&&canvas.hasPointerCapture(id))canvas.releasePointerCapture(id)
     }
-    function leave(){cancelAnimationFrame(hoverFrame);hoverFrame=0;lastHover=undefined;hover(null)}
+    function leave(){headPointer.current={x:0,y:0};invalidate();cancelAnimationFrame(hoverFrame);hoverFrame=0;lastHover=undefined;hover(null)}
     function press(e:PointerEvent){
       if(clothPointer===e.pointerId){
         clothPointer=undefined
+        cloth.park()
         if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId)
         return
       }
@@ -358,7 +372,7 @@ function Model({screen,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen
       cleanup.dispose()
       clothControl.current=null
       setClothPicked(false)
-      cloth.dispose()
+      cloth.hang()
       canvas.removeEventListener('pointerdown',down)
       canvas.removeEventListener('pointermove',move)
       canvas.removeEventListener('pointerleave',leave)
@@ -369,7 +383,7 @@ function Model({screen,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen
       window.removeEventListener('blur',cancel)
       window.removeEventListener('keydown',key)
     }
-  },[gl,scene,camera,desk,hover,screen.mode,shelfInteractive,onVolumeSave,send,sit,state.phase,size.width,size.height,invalidate,reduced,clothControl,setClothPicked])
+  },[gl,scene,camera,desk,hover,screen.mode,shelfInteractive,onVolumeSave,send,sit,state.phase,roomView,size.width,size.height,invalidate,reduced,clothControl,setClothPicked])
   useEffect(()=>()=>{outdoors.dispose();lights.dispose();desk.dispose()},[desk,lights,outdoors])
   const inspection=screen.story??(screen.utility==='water_bottle'?'water_bottle':null)
   return <>

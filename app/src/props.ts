@@ -65,8 +65,11 @@ export function addProps(k: Kit, parents:PropParents){
   tag(box(watch,[0,.004,0],[.025,.008,.186],'#3d2623',.004))
   tag(cyl(watch,[0,.009,0],.031,.016,'#b2afaa'))
   tag(cyl(watch,[0,.018,0],.026,.002,'#f2ebd7'))
-  tag(box(watch,[0,.02,-.009],[.002,.002,.019],ink))
-  tag(box(watch,[.007,.02,.004],[.016,.002,.002],ink)).rotation.y=-.55
+  const hour=tag(group(watch,'proxy_watch_hour',[0,.020,0]))
+  const minute=tag(group(watch,'proxy_watch_minute',[0,.021,0]))
+  tag(box(hour,[0,0,-.007],[.002,.001,.016],ink))
+  tag(box(minute,[0,0,-.010],[.0013,.0008,.022],ink))
+  tag(cyl(watch,[0,.0217,0],.0018,.0016,'#b2afaa',16))
 
   const dock=rest('controller_dock',mat,-.048,0,.01,.174,.107,[0,.019,.057])
   tag(box(dock,[0,.021,0],[.173,.042,.11],black,.009))

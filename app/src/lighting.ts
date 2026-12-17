@@ -2,6 +2,7 @@ import * as T from 'three'
 import {paint} from './textures'
 import {power,rows,columns,threshold,type Boot,type Mask,type Paper} from './state/boot'
 import type {Desk} from './scene'
+import type {WeatherSnapshot} from './env/weatherProvider'
 import type {GlbEmissiveBinding} from './scene/glbLoader'
 
 export type Mood = 'late_shift' | 'print_room' | 'after_hours' | 'lights_low'
@@ -25,7 +26,7 @@ export const MOODS: Record<Mood, MoodConfig> = {
 export function lighting(desk:Desk){
   const {key,hemi,wash,bounce,stack,notebook,lampLight,winSpill}=desk.light
   key.position.set(-1.08,1.86,1.06)
-  const {shadeMat,leftPanels,rcLeft,rcRight,shapeLeft,shapeRightLeft,shapeRightRight}=desk.roomNodes
+  const {shadeMat,rcLeft,rcRight,shapeLeft,shapeRightLeft,shapeRightRight}=desk.roomNodes
   const speakerVolKnob=desk.objects.get('speaker')?.getObjectByName('speaker_volume_knob')
   const speakerInd=desk.objects.get('speaker')?.getObjectByName('speaker_indicator') as T.Mesh<T.BoxGeometry,T.MeshBasicMaterial>|undefined
   const screen=(id:'laptop'|'monitor'|'upper_monitor'|'tablet')=>{
@@ -97,6 +98,7 @@ export function lighting(desk:Desk){
     spillColor='#7fa4ff',
     spillMult=0.6,
     glbSpeakerVolKnob?:T.Object3D,
+    sky?:Pick<WeatherSnapshot,'dayPhase'|'condition'>,
   ){
     moving=false
     const p=power(s)
@@ -122,16 +124,14 @@ export function lighting(desk:Desk){
     const rCurt=fade('rightCurtain',s.phase==='explore'?rightCurtainOpen:true,760)
     const bCurt=fade('balcony',s.phase==='explore'?balconyOpen:false,760)
     // Animate right window curtains smoothly
-    rcLeft.position.x=T.MathUtils.lerp(-.12,-.246,rCurt)
+    rcLeft.position.x=T.MathUtils.lerp(-.12,-.33,rCurt)
     rcLeft.scale.x=T.MathUtils.lerp(1.01,.42,rCurt)
-    rcRight.position.x=T.MathUtils.lerp(.12,.246,rCurt)
+    rcRight.position.x=T.MathUtils.lerp(.12,.29,rCurt)
     rcRight.scale.x=T.MathUtils.lerp(1.01,.42,rCurt)
     shapeRightLeft(rCurt);shapeRightRight(rCurt)
     winSpill.color.set(spillColor)
-    winSpill.intensity=(0.06+0.48*rCurt*spillMult)*Math.max(0.25,Number(effectiveRoom))
-    // Animate left balcony curtain smoothly
-    leftPanels.position.x=T.MathUtils.lerp(-.04,-.235,bCurt)
-    leftPanels.scale.x=T.MathUtils.lerp(1.0,.38,bCurt)
+    winSpill.intensity=(0.06+0.48*rCurt*spillMult)*Math.max(0.25,Number(effectiveRoom))+desk.roomNodes.daylight.update(sky,rCurt)
+    // Translate the opaque panel without shrinking or bending it.
     shapeLeft(bCurt)
     // Update physical speaker volume knob rotation & live playing indicator
     const knobRotY=T.MathUtils.degToRad(-135+speakerVolume*270)
