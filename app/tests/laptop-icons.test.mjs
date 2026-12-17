@@ -10,7 +10,7 @@ test('each laptop shortcut has its own geometric artwork without changing its ap
   ])
   assert(local.every(([,paths])=>paths?.length===2))
   assert.equal(new Set(local.map(([,paths])=>paths.join(';'))).size,7)
-  assert.equal(laptopIconPaths('gallery'),undefined)
+  assert.equal(laptopIconPaths('not-a-real-app'),undefined)
   assert.equal(laptopIconPaths('__proto__'),undefined)
   for(const [icon] of local){
     desktopStore.closeApp('laptop')
@@ -33,4 +33,12 @@ test('the laptop canvas uses the exact same vector paths as the desktop',()=>{
     assert(drawLaptopIcon(ctx,paths,3,4,48))
     assert.deepEqual(calls,['save',[3,4],[2,2],...paths,'restore'])
   }finally{globalThis.Path2D=previous}
+})
+
+
+test('all display launchers have distinct shared vector marks instead of placeholder abbreviations',()=>{
+  const icons=Object.values(DESKTOPS).flatMap(display=>display.icons)
+  const marks=icons.map(icon=>laptopIconPaths(icon.id))
+  assert(marks.every(mark=>mark?.length>=1))
+  assert.equal(new Set(marks.map(mark=>mark.join(';'))).size,icons.length)
 })

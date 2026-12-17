@@ -51,8 +51,8 @@ const visible=(object:T.Object3D)=>{
 }
 
 export function mountRoomDrag(root:T.Object3D,camera:T.Camera,canvas:HTMLCanvasElement,{
-  enabled,invalidate,accent,reduced
-}:{enabled:()=>boolean,invalidate:()=>void,accent:()=>void,reduced:boolean}){
+  enabled,invalidate,accent,reduced,inspectBeanbag
+}:{enabled:()=>boolean,invalidate:()=>void,accent:()=>void,reduced:boolean,inspectBeanbag?:(name:string)=>void}){
   const props=movable.flatMap(([name,radius])=>{
     const node=root.getObjectByName(name)
     return node?[{node,radius,pillow:name===CUSHION}]:[]
@@ -267,9 +267,12 @@ export function mountRoomDrag(root:T.Object3D,camera:T.Camera,canvas:HTMLCanvasE
     if(g.dragging){target(g,e);finish(g.legal)}
     else{
       rayAt(e)
-      const tap=g.item.pillow&&pick()===g.item
+      const tap=pick()===g.item
       finish(false)
-      if(tap)accent()
+      if(tap){
+        if(g.item.pillow)accent()
+        else inspectBeanbag?.(g.item.node.name)
+      }
     }
   }
   function cancel(){if(held)finish(false)}

@@ -2,10 +2,17 @@ import * as T from 'three'
 import {editorialPrints,type EditorialPrint} from './editorialWall'
 import {COUCH_NAME} from './couchReveal'
 
-export type RoomFocus='tv'|'console'|'minibar'|'couch'|EditorialPrint
+export const beanbagModels={
+  beanbag_olive:'slouched_olive_bean_bag',
+  beanbag_russet:'upright_russet_bean_bag',
+} as const
+export type BeanbagFocus=keyof typeof beanbagModels
+export const isBeanbagFocus=(id:RoomFocus|null):id is BeanbagFocus=>id==='beanbag_olive'||id==='beanbag_russet'
+export type RoomFocus='tv'|'console'|'minibar'|'couch'|'jerseys'|BeanbagFocus|EditorialPrint
 export {editorialPrints}
 export const roomFocusLabels={
-  tv:'Television',console:'PS5',minibar:'Minibar',couch:'Couch',
+  tv:'Television',console:'PS5',minibar:'Minibar',couch:'Couch',jerseys:'Football jerseys',
+  beanbag_olive:'Olive beanbag',beanbag_russet:'Russet beanbag',
   room_poster_01:'Afterimage',room_poster_02:'Blue Hour',room_poster_03:'Counterform',
   room_poster_04:'Field Notes',room_poster_05:'Soft Circuit',room_poster_06:'No. 06',
 } satisfies Record<RoomFocus,string>
@@ -13,7 +20,7 @@ export const isRoomPoster=(id:RoomFocus|null):id is EditorialPrint=>!!id&&id.sta
 
 type Extent=[number,number]
 const mounts={
-  tv:'media_tv_replaceable',console:'media_console_replaceable',minibar:'lounge_minibar',couch:COUCH_NAME,
+  tv:'media_tv_replaceable',console:'media_console_replaceable',minibar:'lounge_minibar',couch:COUCH_NAME,jerseys:'room_football_jerseys',
 } as const
 const blockers=['gaming_chair',COUCH_NAME,'desk','interior rear wall'] as const
 const front=new T.Vector3(0,0,1),right=new T.Vector3(1,0,0)
@@ -84,6 +91,7 @@ export function createRoomFocusPicker(root:T.Object3D){
 /** Endpoints use real model/print bounds, including clearance for the swinging minibar door. */
 export function setRoomFocus(camera:T.PerspectiveCamera,root:T.Object3D,id:RoomFocus,w:number,h:number){
   if(!w||!h)return false
+  if(isBeanbagFocus(id))return setBeanbagFocus(camera,root,beanbagModels[id],w,h)
   const node=root.getObjectByName(
     isRoomPoster(id)?id:id==='tv'?'media_tv_screen':mounts[id],
   )
@@ -102,6 +110,12 @@ export function setRoomFocus(camera:T.PerspectiveCamera,root:T.Object3D,id:RoomF
     centre.copy(node.localToWorld(new T.Vector3(-.06,.44,.09)))
     positions=corners(new T.Vector3(-.46,.006,-.225),new T.Vector3(.41,.905,.61)).map(v=>node.localToWorld(v))
     distance=1.46;side=.16;lift=.19
+  }else if(id==='jerseys'){
+    const bounds=new T.Box3().setFromObject(node)
+    bounds.getCenter(centre)
+    positions=corners(bounds.min,bounds.max)
+    distance=w/h<1.12?1.86:1.63
+    lift=.07
   }else if(id==='couch'){
     const tall=w/h<1.12
     centre.copy(node.localToWorld(new T.Vector3(tall?.235:.15,.43,.075)))
@@ -130,5 +144,62 @@ export function setRoomFocus(camera:T.PerspectiveCamera,root:T.Object3D,id:RoomF
   }
   camera.fov=T.MathUtils.clamp(T.MathUtils.radToDeg(2*Math.atan(Math.tan(Math.PI/8)*gain)),22,88)
   camera.updateProjectionMatrix()
+  return true
+}
+
+
+// Fit the actual upholstery, not its floor shadow, without a wide-angle lens.
+function setBeanbagFocus(camera:T.PerspectiveCamera,root:T.Object3D,name:string,w:number,h:number){
+  const bag=root.getObjectByName(name)
+  const shell=bag?.getObjectByName('asymmetric weighted fabric shell')
+  if(!bag||!shell)return false
+  root.updateMatrixWorld(true)
+  const bounds=new T.Box3().setFromObject(shell)
+  const centre=bounds.getCenter(new T.Vector3())
+  const points=corners(bounds.min,bounds.max)
+  const largeFurniture=['two_seat_linen_sofa','lounge_minibar','desktop_slab','desk','bedroom_bed','gaming_chair']
+    .map(id=>root.getObjectByName(id))
+    .filter((n):n is T.Object3D=>!!n&&drawn(n))
+  for(const other of Object.values(beanbagModels)){
+    const shape=other!==name&&root.getObjectByName(other)?.getObjectByName('asymmetric weighted fabric shell')
+    if(shape)largeFurniture.push(shape)
+  }
+  const radius=.57
+  const up=new T.Vector3(0,1,0), probe=new T.Vector3(), direction=new T.Vector3()
+  const ray=new T.Raycaster()
+  camera.up.copy(up)
+  camera.aspect=w/h
+  camera.clearViewOffset()
+  camera.fov=33
+  camera.updateProjectionMatrix()
+  let bestScore=-Infinity
+  const best=new T.Vector3()
+  for(const azimuth of [.22,-.34,.76,-.87,1.48,-1.53,2.34,-2.28,3.12]){
+    direction.set(Math.sin(azimuth),.40,Math.cos(azimuth)).normalize()
+    let near=radius,far=5.5
+    for(let i=0;i<10;i++){
+      const distance=(near+far)/2
+      camera.position.copy(centre).addScaledVector(direction,distance)
+      camera.lookAt(centre);camera.updateMatrixWorld()
+      const fits=points.every(p=>{
+        probe.copy(p).project(camera)
+        return Math.abs(probe.x)<.80&&Math.abs(probe.y)<.70
+      })
+      if(fits)far=distance
+      else near=distance
+    }
+    const at=camera.position.copy(centre).addScaledVector(direction,far)
+    const outside=Math.max(0,Math.abs(at.x-.10)-3.30,.01-at.z,at.z-4.43)
+    let score=4-outside*10-Math.abs(azimuth)*.19
+    for(const y of [bounds.min.y+.09,centre.y,bounds.max.y-.04]){
+      probe.copy(centre).setY(y).sub(at)
+      ray.far=probe.length()-.13
+      ray.set(at,probe.normalize())
+      if(ray.intersectObjects(largeFurniture,true).some(hit=>drawn(hit.object)))score-=2
+    }
+    if(score>bestScore){bestScore=score;best.copy(at)}
+  }
+  camera.position.copy(best)
+  camera.lookAt(centre);camera.updateMatrixWorld()
   return true
 }

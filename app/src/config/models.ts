@@ -9,6 +9,7 @@ export interface ModelEntry {
 }
 
 export const PRODUCTION_MODELS: ModelEntry[] = [
+  { id:'after_hours_bed', url:'/models/decor/after-hours-bed.glb', groupName:'bedroom_bed' },
   // Phase 7A — Core Workstation & Supports
   { id: 'laptop', url: '/models/objects/laptop.glb' },
   { id: 'monitor', url: '/models/objects/monitor.glb' },

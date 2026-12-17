@@ -9,7 +9,7 @@ export const RISE_MS=1440
 export type Phase='loading'|'blackout'|'blink'|'rising'|'room_ready'|'seat_ready'|'seating'|'cleaning'|'laptop_ready'|'laptop_booting'|'monitors_ready'|'monitors_booting'|'explore'
 export type Boot={
   phase:Phase, token:number, removed:ReadonlySet<Paper>, tiles:Record<Mask,ReadonlySet<number>>,
-  bank:0|1|2|3, stamp:boolean
+  bank:0|1|2|3, stamp:boolean, laptopOff?:boolean, bankOff?:boolean
 }
 export function initial():Boot{
   return {phase:'loading',token:0,removed:new Set(),bank:0,stamp:false,
@@ -20,8 +20,8 @@ export function remaining(s:Boot){
 }
 export function power(s:Boot){
   return {room:!['loading','blackout','blink','rising','room_ready'].includes(s.phase),
-    laptop:['laptop_booting','monitors_ready','monitors_booting','explore'].includes(s.phase),
-    monitor:s.bank>=1,upper_monitor:s.bank>=2,tablet:s.bank===3}
+    laptop:!s.laptopOff&&['laptop_booting','monitors_ready','monitors_booting','explore'].includes(s.phase),
+    monitor:!s.bankOff&&s.bank>=1,upper_monitor:!s.bankOff&&s.bank>=2,tablet:!s.bankOff&&s.bank===3}
 }
 export function objective(s:Boot){
   switch(s.phase){
@@ -38,7 +38,7 @@ type Timed='BLACKOUT_DONE'|'INTRO_DONE'|'WAKE_DONE'|'SEAT_DONE'|'LAPTOP_BOOT_DON
 export type Action=
  | {type:'CORE_READY',completed:boolean}
  | {type:Timed,token:number}
- | {type:'SKIP_SETUP'|'REPLAY_SETUP'|'SEAT_DOWN'|'ROOM_ON'|'LAPTOP_ON'|'BANK_ON'|'CLEAN_COMPLETE'}
+ | {type:'SKIP_SETUP'|'REPLAY_SETUP'|'SEAT_DOWN'|'ROOM_ON'|'LAPTOP_ON'|'BANK_ON'|'CLEAN_COMPLETE'|'TOGGLE_LAPTOP'|'TOGGLE_BANK'}
  | {type:'REMOVE_TRASH',id:Paper}
  | {type:'WIPE_SURFACE',id:Mask,cells:readonly number[]}
 
@@ -63,7 +63,7 @@ export function boot(s:Boot,a:Action):Boot{
   }
   function complete(stamp:boolean){
     return enter('explore',{removed:new Set(papers),tiles:{
-      dust_laptop:new Set(all),dust_monitor:new Set(all),dust_upper_monitor:new Set(all)},bank:3,stamp})
+      dust_laptop:new Set(all),dust_monitor:new Set(all),dust_upper_monitor:new Set(all)},bank:3,stamp,laptopOff:false,bankOff:false})
   }
   switch(a.type){
     case 'CORE_READY':return s.phase!=='loading'?s:a.completed?complete(false):enter('blackout')
@@ -85,6 +85,8 @@ export function boot(s:Boot,a:Action):Boot{
     }
     case 'CLEAN_COMPLETE':
       return s.phase==='cleaning'&&!remaining(s).trash&&!remaining(s).dust?enter('laptop_ready'):s
+    case 'TOGGLE_LAPTOP':return s.phase==='explore'?{...s,laptopOff:!s.laptopOff}:s
+    case 'TOGGLE_BANK':return s.phase==='explore'?{...s,bankOff:!s.bankOff}:s
     case 'LAPTOP_ON':return s.phase==='laptop_ready'?enter('laptop_booting'):s
     case 'LAPTOP_BOOT_DONE':return enter('monitors_ready')
     case 'BANK_ON':return s.phase==='monitors_ready'?enter('monitors_booting',{bank:1}):s
@@ -93,7 +95,7 @@ export function boot(s:Boot,a:Action):Boot{
     case 'BANK_BOOT_DONE':return enter('explore',{stamp:true})
     case 'STAMP_DONE':return enter('explore',{stamp:false})
     case 'SKIP_SETUP':return s.phase==='loading'||s.phase==='explore'?s:complete(true)
-    case 'REPLAY_SETUP':return s.phase==='explore'?enter('blackout',initial()):s
+    case 'REPLAY_SETUP':return s.phase==='explore'?enter('blackout',{...initial(),laptopOff:false,bankOff:false}):s
     default:return s
   }
 }

@@ -122,7 +122,7 @@ export function lighting(desk:Desk){
         t={from,to,value:from,start:now}
         tracks.set(id,t)
       }
-      const immediate=reduced||!p.room||(s.phase==='explore'&&id!=='room'&&id!=='lamp'&&id!=='rightCurtain'&&id!=='balcony')
+      const immediate=reduced||!p.room
       const u=immediate?1:Math.min(1,(now-t.start)/ms)
       t.value=t.from+(to-t.from)*(1-(1-u)**3)
       if(u<1&&t.from!==to)moving=true
@@ -159,7 +159,7 @@ export function lighting(desk:Desk){
     if(threeScene){
       threeScene.environmentIntensity=(0.055+room*0.19+lamp*0.07)*(1+(cfg.envMult*bright-1)*moodWeight)
     }
-    clock.visible=p.tablet
+    clock.visible=s.phase==='explore'||p.tablet
     stack.color.set(cfg.stackColor)
     stack.intensity=.77*bank*(1+(bright-1)*0.5*moodWeight)
     notebook.intensity=.24*lap

@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { group, type Kit, type Vec } from './kit'
 import { papers } from './state/boot'
-import { paint } from './textures'
+import { paint, randomSequence } from './textures'
 
 const thermal = new T.Color('#eee5d3')
 
@@ -99,28 +99,46 @@ export function addWasteBin(k:Kit,floor:T.Group){
   // Pull slightly forward of the plant so the real aperture reads separately from its pot and lamp base.
   const bin=group(floor,'waste_bin',[1.50,-.74,.047])
   bin.userData.decoration=true
-  const profile=(p:[number,number][])=>new T.LatheGeometry(p.map(([r,y])=>new T.Vector2(r,y)),40)
-  const body=new T.MeshStandardMaterial({color:'#53535b',roughness:.50,metalness:.28})
-  const inside=new T.MeshStandardMaterial({color:'#292832',roughness:.86,metalness:.04})
-  const lip=new T.MeshStandardMaterial({color:'#8b9099',roughness:.36,metalness:.41})
-  k.contact(bin,0,0,.29,.29)
-  k.mesh(bin,profile([[0,.001],[.075,.001],[.079,.004],[.082,.014],[.111,.232],[.111,.241]]),[0,0,0],body).name='tapered metal waste bin body'
-  k.mesh(bin,profile([[.111,.241],[.113,.245],[.111,.249],[.106,.250],[.101,.247],[.100,.241]]),[0,0,0],lip).name='rolled smooth rim'
-  k.mesh(bin,profile([[.100,.241],[.099,.227],[.074,.026],[.070,.020],[0,.020]]),[0,0,0],inside).name='deep dark open interior'
-  // A small powder-coated front badge sits outside the tapered wall, clear of the opening.
-  // Face it toward the seated sightline rather than directly down the room axis.
-  const yaw=-.68,r=.109
-  const label=paint(480,230,c=>{
-    c.fillStyle='#282d2b';c.fillRect(0,0,480,230)
-    c.fillStyle='#a8bb90';c.fillRect(7,7,466,216)
-    c.fillStyle='#272f29';c.fillRect(13,13,454,204)
-    c.fillStyle='#d8e4b7';c.font='900 87px Arial, sans-serif';c.textAlign='center'
-    c.fillText('RECYCLE',240,103,428)
-    c.font='900 81px Arial, sans-serif';c.fillText('ME',240,190)
+  const profile=(p:[number,number][])=>new T.LatheGeometry(p.map(([r,y])=>new T.Vector2(r,y)),64)
+  const grain=paint(128,96,c=>{
+    const random=randomSequence(830)
+    c.fillStyle='#808080';c.fillRect(0,0,128,96)
+    for(let i=0;i<15500;i++){
+      const v=98+Math.floor(random()*61)
+      c.fillStyle='rgb('+v+','+v+','+v+')'
+      c.fillRect(random()*128,random()*96,1,1)
+    }
   })
-  const badge=k.graphic(bin,[Math.sin(yaw)*r,.123,Math.cos(yaw)*r],.153,.073,label)
+  grain.colorSpace=T.NoColorSpace
+  const body=new T.MeshStandardMaterial({color:'#656e58',roughness:.49,metalness:.32,bumpMap:grain,bumpScale:.00038})
+  body.addEventListener('dispose',()=>grain.dispose())
+  const foot=new T.MeshStandardMaterial({color:'#30302a',roughness:.87})
+  const inside=new T.MeshStandardMaterial({color:'#333631',roughness:.77,metalness:.08})
+  const lip=new T.MeshStandardMaterial({color:'#a1a28c',roughness:.32,metalness:.48})
+  k.contact(bin,0,0,.29,.29)
+  k.mesh(bin,profile([[0,.001],[.072,.001],[.076,.003],[.078,.007],[.078,.012],[.077,.014]]),[0,0,0],foot)
+    .name='recessed nonslip foot'
+  k.mesh(bin,profile([[.076,.008],[.081,.011],[.084,.015],[.085,.022],[.085,.029],[.084,.033],
+    [.085,.040],[.091,.084],[.101,.154],[.109,.217],[.110,.229],[.110,.239],[.111,.242]]),[0,0,0],body)
+    .name='formed powder-coated recycle bin shell'
+  k.mesh(bin,profile([[.110,.238],[.112,.241],[.113,.244],[.113,.247],[.112,.249],[.110,.250],
+    [.106,.250],[.103,.249],[.101,.247],[.100,.245],[.100,.239]]),[0,0,0],lip).name='rounded rolled rim'
+  k.mesh(bin,profile([[.100,.241],[.099,.228],[.096,.214],[.075,.037],[.073,.029],
+    [.069,.024],[.064,.023],[0,.023]]),[0,0,0],inside).name='deep removable molded insert'
+  // Original high-contrast print follows the vessel instead of hovering as a flat plaque.
+  const yaw=-.68
+  const label=paint(512,234,c=>{
+    c.fillStyle='#d9d4b7';c.fillRect(0,0,512,234)
+    c.fillStyle='#31392b';c.fillRect(17,17,478,5);c.fillRect(17,211,478,5)
+    c.font='900 92px Arial, sans-serif';c.textAlign='center'
+    c.fillText('RECYCLE',256,107,460)
+    c.font='900 85px Arial, sans-serif';c.fillText('ME',256,191)
+  })
+  const labelSurface=new T.CylinderGeometry(.102,.092,.078,30,1,true,yaw-.81,1.62)
+  // A front-facing panel wraps the tapered body, with the corners flush on the steel.
+  const badge=k.mesh(bin,labelSurface,[0,.119,0],
+    new T.MeshStandardMaterial({map:label,roughness:.74,metalness:.01}))
   badge.name='RECYCLE ME'
-  badge.rotation.y=yaw
   badge.userData.decoration=true
   const opening=group(bin,'waste_bin_opening',[0,.245,0])
   opening.userData.dropRadius=.101

@@ -7,11 +7,14 @@ import { addGamingChair } from './chair'
 import { addLounge } from './lounge'
 import {addStudioShelf} from './scene/studioShelf'
 import { addWorkNotes } from './scene/workNotes'
+import { addDeskEphemera } from './scene/deskEphemera'
+import { CEILING_WASH } from './scene/ceilingAccent'
 import { addMinibar } from './scene/minibar'
 import { addMediaSetup } from './scene/mediaSetup'
 import { addCoffeeStation } from "./scene/coffeeStation"
 import { addEditorialWall } from './scene/editorialWall'
 import { addBedroom } from './bedroom'
+import { addFootballJerseys } from './scene/footballJerseys'
 import { addCeilingLight } from './ceilingLight'
 import { addWasteBin } from './litter'
 import { addDrape } from './scene/curtain'
@@ -24,13 +27,15 @@ function room(k:Kit) {
   const env=group(root,'obj_environment',[0,0,0])
   const wall=group(env,'wall',[0,0,-.478])
   const wallMat=new T.MeshStandardMaterial({color:'#474758',roughness:.92,metalness:.02})
-  // Split main back wall around balcony cut (left x<-0.86) and right window aperture (x=1.48..1.96, y=0.16..0.98)
-  box(wall,[.31,.42,-.024],[2.34,3,.048],wallMat) // center wall x = -0.86 .. +1.48
-  box(wall,[2.82,.42,-.024],[1.72,3,.048],wallMat) // far right x >= 1.96
+  wallMat.userData[CEILING_WASH]=true
+  // Existing wall spans reach just into the ceiling slab (underside at 2.12).
+  // This closes the former 20 cm gap above the back wall without an extra draw.
+  box(wall,[.31,.535,-.024],[2.34,3.23,.048],wallMat) // center wall x = -0.86 .. +1.48
+  box(wall,[2.82,.535,-.024],[1.72,3.23,.048],wallMat) // far right x >= 1.96
   box(wall,[1.72,-.36,-.024],[.48,1.04,.048],wallMat) // below window y < 0.16
-  box(wall,[1.72,1.45,-.024],[.48,.94,.048],wallMat) // above window y > 0.98
-  box(wall,[-2.685,.42,-.024],[1.57,3,.048],wallMat) // left of the walk-out portal
-  box(wall,[-1.38,1.45,-.024],[1.04,.94,.048],wallMat) // full-width walk-out lintel
+  box(wall,[1.72,1.565,-.024],[.48,1.17,.048],wallMat) // above window y > 0.98
+  box(wall,[-2.685,.535,-.024],[1.57,3.23,.048],wallMat) // left of the walk-out portal
+  box(wall,[-1.38,1.565,-.024],[1.04,1.17,.048],wallMat) // full-width walk-out lintel
 
   // A continuous interior floor; no floating slab edge within the usable camera range.
   const floorMap=paint(512,512,c=>{
@@ -78,6 +83,7 @@ function room(k:Kit) {
   addEditorialWall(wall)
   addLounge(k,env)
   addBedroom(k,env)
+  const footballJerseys=addFootballJerseys(k,env)
   addStudioShelf(k,env)
   const ceilingLight=addCeilingLight(k,env)
   addMinibar(k,env)
@@ -111,11 +117,10 @@ function room(k:Kit) {
   winSky.userData.roomExtent=true
 
   // Sill flowerpot on window sill (decorative gentle plant)
-  const sillPot=group(win,'sill_flower',[.116,-.394,.046])
+  const sillPot=group(win,'sill_flower',[.116,-.394,.038])
   sillPot.userData.decoration=true
   sillPot.userData.ownModel=true
-  const sillPotModel=addPlant(k,sillPot,'flowers','#a7735b',13)
-  sillPotModel.crown.scale.y=1.08
+  const sillPotModel=addPlant(k,sillPot,'flowers','#c79980',13)
 
   // Right curtains (independent animated curtain panels)
   // The hardware is room-side of the sill and pot for the full travel.
@@ -256,6 +261,7 @@ function room(k:Kit) {
     }
   })
   addWorkNotes(k,wall)
+  addDeskEphemera(k,wall)
   const hemi=new T.HemisphereLight('#dfe3ff','#9091c2',1.5)
   root.add(hemi)
   const key=new T.DirectionalLight('#fff0dc',2.25)
@@ -276,6 +282,7 @@ function room(k:Kit) {
   const notebook=light('#435fff',.24,[-.44,.33,-.033],.81)
   light('#ff8d66',.6,[.93,.5,.12],1.18)
   return {
+    footballJerseys,
     wall,desk,mat,shelfUpper,shelfLower,leftPanels,rcLeft,rcRight,shapeLeft,shapeRightLeft,shapeRightRight,shadeMat,lampLight,
     win,winSky,daylight,balc,balcSky,sillPot,plantU,plantL,bigPlant,plants:[sillPotModel,plantUModel,plantLModel,bigPlantModel],wasteBin,gamingChair,
     light:{key,hemi,wash,bounce,stack,notebook,lampLight,winSpill,ceilingLight},

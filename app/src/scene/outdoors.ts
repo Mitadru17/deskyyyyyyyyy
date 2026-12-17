@@ -193,6 +193,24 @@ function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof v
   materials[1].map=maps.leaf
   materials[1].alphaTest=.35
   materials[1].side=T.DoubleSide
+  // The right canopy keeps its existing single instanced draw. Each card
+  // bends from its attached lower edge, with a shared gust and spatial lag.
+  const wind={value:0},gust={value:0}
+  if(!balcony){
+    materials[1].onBeforeCompile=shader=>{
+      shader.uniforms.windowWind=wind;shader.uniforms.windowGust=gust
+      shader.vertexShader='uniform float windowWind; uniform float windowGust;\n'+shader.vertexShader.replace(
+        '#include <begin_vertex>',`#include <begin_vertex>
+          #ifdef USE_INSTANCING
+            vec3 origin=instanceMatrix[3].xyz;
+            float tip=pow(clamp(position.y+0.5,0.,1.),1.6);
+            float phase=12.*origin.x+6.*origin.z+11.*origin.y;
+            float sway=0.105*sin(windowWind*1.75+phase*0.33)+0.054*sin(windowWind*3.26+phase);
+            transformed.x+=windowGust*tip*sway;
+            transformed.y+=windowGust*tip*0.093*sin(windowWind*2.4+phase+position.x*2.1);
+          #endif`)
+    }
+  }
   const geos = [box,crown,tube,box]
   const instances:{matrix:T.Matrix4;color:T.Color}[][] = names.map(()=>[])
   const dummy=new T.Object3D()
@@ -215,12 +233,20 @@ function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof v
   const roadWidth=balcony?.46:.37
   // A continuous piece of land, not the bottom part of the sky card. Its near
   // edge sits behind the room envelope; beyond the road, real lots meet it.
-  add(0,'#878173',.27,ground-.065,balcony?-1.47:-1.27,10.5,.119,balcony?2.15:2.37)
-  add(0,'#545a60',.13,ground,roadZ,8.55,.010,roadWidth)
+  if(balcony){
+    // The oblique balcony lens can see far beyond the staged row to the
+    // left. Give that entire visible fan grade, with the nearer apron
+    // connecting back to the building below the threshold.
+    add(0,'#878173',-2,ground-.068,-2.26,17,.125,5.55)
+    add(0,'#545a60',-1.80,ground,roadZ,13.4,.010,roadWidth)
+  }else{
+    add(0,'#878173',.27,ground-.065,-1.27,10.5,.119,2.37)
+    add(0,'#545a60',.13,ground,roadZ,8.55,.010,roadWidth)
+  }
   for(const side of [-1,1]){
     const edge=roadZ+side*(roadWidth/2)
-    add(0,'#ae9e88',.13,ground+.014,edge+side*.075,7.9,.026,.15)
-    add(0,'#c3b39f',.13,ground+.028,edge+side*.008,7.9,.027,.025)
+    add(0,'#ae9e88',balcony?-1.80:.13,ground+.014,edge+side*.075,balcony?13.4:7.9,.026,.15)
+    add(0,'#c3b39f',balcony?-1.80:.13,ground+.028,edge+side*.008,balcony?13.4:7.9,.027,.025)
     for(let i=0;i<29;i++){
       const x=-3.34+i*.251
       add(0,'#9c8d79',x,ground+.021,edge+side*.076,.003,.011,.138)
@@ -245,8 +271,46 @@ function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof v
   if(balcony){
     // Below the balcony rail is a real paved forecourt, not a blank strip
     // of backdrop. Joints follow depth; small planting cuts break the surface.
-    add(0,'#a59782',.12,ground+.006,roadZ+.512,6.6,.013,.282)
-    add(0,'#b4a58e',.11,ground+.014,roadZ+.390,6.6,.017,.077)
+    add(0,'#a59782',-1.95,ground+.006,roadZ+.512,13.2,.013,.282)
+    add(0,'#b4a58e',-1.95,ground+.014,roadZ+.390,13.2,.017,.077)
+    // The side of the west corner also has openings; it must not read as
+    // an exposed blank wall at the cutoff of an identical row of blocks.
+    for(const [i,x,z,w,d,h] of [
+      [0,-2.83,-1.69,.56,.30,.48],
+      [1,-3.67,-1.85,.62,.45,.66],
+      [2,-4.43,-1.64,.44,.30,.51],
+      [3,-5.08,-1.82,.67,.46,.74],
+      [4,-5.95,-1.78,.82,.44,.62],
+    ]){
+      const base=ground+.015, y=base+h/2, roof=base+h, front=z+d/2, side=x-w/2
+      add(0,i%2?'#bbb49e':'#c5b5a3',x,y,z,w,h,d)
+      add(0,'#a6a093',x,roof+.010,z,w+.025,.024,d+.023)
+      add(0,'#bab6a0',x-w*.12,roof+.052,z-.055,w*.36,.081,d*.52)
+      const floors=i%2?3:2
+      for(let f=0;f<floors;f++){
+        const yy=base+h*.31+f*h*.23
+        add(0,'#a69780',x,yy-.066,front+.019,w*.94,.017,.047)
+        for(let n=0;n<3;n++){
+          const xx=x+(n-1)*w*.263
+          add(0,'#827f75',xx,yy,front+.003,w*.182,.115,.007)
+          add((i*3+f+n)%5===1?3:0,'#63717c',xx,yy+.003,front+.007,w*.134,.089,.004)
+        }
+        for(let n=0;n<2;n++){
+          const zz=z+(n-.5)*d*.38
+          add(0,'#9f9580',side-.005,yy,zz,.009,.126,d*.27)
+          add((i+f+n)%5===2?3:0,'#65717c',side-.010,yy+.003,zz,.006,.087,d*.18)
+        }
+      }
+      add(0,'#736e61',x+w*.16,base+.077,front+.007,w*.35,.137,.012)
+      add(0,'#777061',x,ground+.009,roadZ-.302,w*.78,.018,.12)
+    }
+    // Paver joints and lane paint continue west past the old mesh boundary.
+    for(let i=0;i<18;i++){
+      const x=-2.85-i*.306
+      add(0,'#b8b09b',x-.305,ground+.0063,roadZ,.112,.002,.006)
+      add(0,'#8d806e',x,ground+.014,roadZ+.516,.0036,.004,.274)
+      if(i%4===0)add(0,'#5f6253',x,ground+.021,roadZ+.60,.196,.022,.081)
+    }
     for(let i=0;i<24;i++){
       const x=-2.55+i*.242
       add(0,'#8d806e',x,ground+.014,roadZ+.516,.0036,.004,.274)
@@ -393,6 +457,8 @@ function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof v
     [-.49,-1.47,-.54,.34,['#53664a','#6f8254','#828753']],[.40,-1.44,-.45,.35,['#385e4a','#5c7960','#849961']],
     [1.16,-1.51,-.36,.42,['#4a6137','#71814a','#9b995a']],[2.11,-.86,-.72,.42,['#476348','#638166','#7d946d']],
     [-.31,-1.99,-.24,.31,['#77877a','#829484','#97a48d']],[2.53,-1.99,-.39,.38,['#728176','#85947e','#96a28b']],
+    [-2.58,-1.51,-1.05,.27,['#4b5f3c','#697b4d','#828954']],[-3.39,-.84,-1.00,.42,['#445a46','#627c55','#7d8f66']],
+    [-4.89,-1.57,-.91,.34,['#4c6547','#718554','#88945f']],[-6.35,-.87,-.91,.37,['#4c6243','#6d8553','#849464']],
   ] : [
     [-.77,-.74,-.48,.32,['#3d5944','#5d7654','#7e8b59']],[.03,-1.28,-.31,.29,['#456248','#678451','#8c9257']],
     [.62,-.69,-.31,.31,['#355841','#537353','#759260']],[1.40,-1.29,-.37,.30,['#445c38','#667a47','#869154']],
@@ -433,6 +499,10 @@ function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof v
       if(immediate)materials.forEach((m,i)=>m.color.copy(target[i]))
     },
     tick(dt:number){materials.forEach((m,i)=>m.color.lerp(target[i],1-Math.exp(-dt*3)))},
+    breeze(dt:number,strength:number){
+      if(strength)wind.value+=dt
+      gust.value=strength
+    },
     dispose(){
       parent.remove(root)
       for(const mesh of root.children)if(mesh instanceof T.InstancedMesh)mesh.dispose()
@@ -536,6 +606,22 @@ export function createOutdoors(desk: Desk) {
   winMat.depthWrite=balcMat.depthWrite=false
   winSky.renderOrder=balcSky.renderOrder=-100
   winSky.userData.decoration=balcSky.userData.decoration=true
+  const skyTransform=new T.Matrix4(), inverseBalcony=new T.Matrix4()
+  const fitBalconySky=(camera?:T.PerspectiveCamera)=>{
+    if(!camera){
+      if(!balcSky.matrixAutoUpdate){balcSky.matrixAutoUpdate=true;balcSky.updateMatrix()}
+      return
+    }
+    // A wall-aligned card is clipped by far=10 on the grazing left rays.
+    // Reuse the same two triangles, just face the deliberate balcony camera.
+    const depth=camera.far*.74
+    const height=2.06*depth*Math.tan(T.MathUtils.degToRad(camera.getEffectiveFOV()*.5))
+    skyTransform.makeScale(height*camera.aspect,height,1).setPosition(0,0,-depth)
+    camera.updateWorldMatrix(true,false);balc.updateWorldMatrix(true,false)
+    balcSky.matrixAutoUpdate=false
+    balcSky.matrix.copy(inverseBalcony.copy(balc.matrixWorld).invert()).multiply(camera.matrixWorld).multiply(skyTransform)
+    balcSky.matrixWorldNeedsUpdate=true
+  }
   const maps=vistaSurfaces()
   const winVista = createVista(win, false, maps)
   const balcVista = createVista(balc, true, maps)
@@ -552,14 +638,15 @@ export function createOutdoors(desk: Desk) {
   let lastKey = ''
   let prevNow = 0
   let birdClock = 0, roostClock=0
-  const headRest=bird.crown.position.y
+  const headRest=bird.crown.position.clone()
   let wasWindowFocused = false
 
   function update(
     now: number,
     snap: WeatherSnapshot,
-    opts: { reduced: boolean; rightOpen: boolean; balconyOpen: boolean; hidden: boolean; balconyFocus?:boolean; windowFocused?:boolean },
+    opts: { reduced: boolean; rightOpen: boolean; balconyOpen: boolean; hidden: boolean; balconyFocus?:boolean; windowFocused?:boolean; rightVisible?:boolean; balconySkyCamera?:T.PerspectiveCamera },
   ) {
+    fitBalconySky(opts.balconyFocus&&opts.balconyOpen?opts.balconySkyCamera:undefined)
     const key = snap.dayPhase + '|' + snap.condition
     if (key !== lastKey) {
       const previous = lastKey
@@ -584,6 +671,8 @@ export function createOutdoors(desk: Desk) {
 
     const rainy = snap.condition === 'rain' || snap.condition === 'heavy_rain' || snap.condition === 'thunder'
     const animateWeather = !opts.reduced && !opts.hidden
+    const rightActive=animateWeather&&opts.rightOpen&&(opts.rightVisible??true)
+    winVista.breeze(dt,rightActive&&(opts.windowFocused||snap.dayPhase!=='night'||rainy)?(rainy?1.24:snap.dayPhase==='night'?.73:1):0)
     traffic.update(now,snap.dayPhase,!!opts.balconyFocus&&opts.balconyOpen&&!opts.hidden,animateWeather)
 
     // Exterior rain particles only
@@ -622,30 +711,37 @@ export function createOutdoors(desk: Desk) {
       plantL.rotation.z = 0
     }
 
-    // It is already perched on first reveal, and roosts instead of flying after dark.
-    const birdWeather = !rainy && !opts.hidden && opts.rightOpen
-    const roosting = opts.reduced || snap.dayPhase === 'night'
-    const quietLook=birdWeather&&animateWeather&&snap.dayPhase==='night'&&!!opts.windowFocused
-    if(quietLook) roostClock+=dt
-    if (opts.windowFocused&&!wasWindowFocused) birdClock=0
+    // On reveal the pigeon is already grounded on its outer stone sill.
+    const birdWeather=!rainy&&!opts.hidden&&opts.rightOpen
+    const roosting=opts.reduced||snap.dayPhase==='night'
+    const quietLook=birdWeather&&rightActive&&roosting&&!!opts.windowFocused
+    if(quietLook)roostClock+=dt
+    if(opts.windowFocused&&!wasWindowFocused)birdClock=0
     wasWindowFocused=!!opts.windowFocused
-    if (birdWeather && animateWeather && !roosting) birdClock += dt
-    const cycle = (birdClock+1.0) % 27
-    winBird.visible = birdWeather && (roosting || cycle < 8.2)
-    if (winBird.visible) {
-      const enter = roosting ? 1 : T.MathUtils.smoothstep(cycle,0,.95)
-      const leave = roosting ? 0 : T.MathUtils.smoothstep(cycle,6.7,8.2)
-      const flight = Math.max(1-enter,leave)
-      winBird.position.set(-.135-(1-enter)*.145+leave*.37,-.389+flight*.090,-.024-flight*.035)
-      winBird.scale.setScalar(opts.windowFocused?1.39:1.16)
-      winBird.rotation.y = -.38 + (roosting ? 0 : Math.sin(cycle*1.2)*.10)
-      // A roosting city pigeon looks and breathes without the daylight
-      // take-off cycle. No travel, flapping, new geometry or idle timer.
-      bird.crown.position.y=headRest+(quietLook?Math.sin(roostClock*2.65)*.0011:0)
-      bird.crown.rotation.y=quietLook?.17*Math.sin(roostClock*.87)+.055*Math.sin(roostClock*1.43):0
-      bird.crown.rotation.z=quietLook?.069*Math.sin(roostClock*1.88):roosting?0:Math.sin(cycle*2.1)*.09
+    if(birdWeather&&rightActive&&!roosting)birdClock+=dt
+    const cycle=(birdClock+1.44)%30
+    winBird.visible=birdWeather&&(roosting||cycle<12.5)
+    if(winBird.visible){
+      const landing=roosting?0:1-T.MathUtils.smoothstep(cycle,0,1.43)
+      const launch=roosting?0:T.MathUtils.smoothstep(cycle,10.9,12.5)
+      const flight=Math.max(landing,launch)
+      const gather=roosting?0:T.MathUtils.smoothstep(cycle,10.55,10.89)*(1-T.MathUtils.smoothstep(cycle,10.89,11.19))
+      const t=roosting?roostClock:cycle, looking=quietLook||(!roosting&&rightActive)
+      winBird.position.set(-.134-landing*.31+launch*.49,-.394+flight*.122-gather*.0025,-.017-flight*.089)
+      winBird.scale.setScalar(1.49)
+      winBird.rotation.y=-.22+(launch-landing)*-.26
+      winBird.rotation.z=flight*(launch>landing?.24:-.16)-gather*.13
+      bird.crown.position.copy(headRest)
+      bird.crown.position.x+=looking?.0013*Math.sin(t*2.2)*(1-flight):0
+      bird.crown.position.y+=looking?.0012*Math.sin(t*2.65)*(1-flight):0
+      bird.crown.rotation.y=looking?(.15*Math.sin(t*1.01)+.15*Math.sin(t*.63))*(1-flight):0
+      bird.crown.rotation.z=looking?(.085*Math.sin(t*1.81)-gather*.20)*(1-flight):0
+      bird.poseHead()
+      const amplitude=T.MathUtils.smoothstep(flight,.015,.28)
       bird.wings.forEach((wing,i)=>{
-        wing.rotation.x=(i===0?-1:1)*(flight*(.23+.45*Math.sin(cycle*27))+(quietLook?.023*Math.sin(roostClock*2.65):0))
+        const side=i===0?-1:1
+        wing.rotation.y=side*amplitude*.79
+        wing.rotation.x=side*(amplitude*(.31+.49*Math.sin(cycle*28))+(looking?.016*Math.sin(t*2.65):0))
       })
     }
 

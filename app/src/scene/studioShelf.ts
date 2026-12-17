@@ -36,20 +36,41 @@ export function addStudioShelf(k:Kit,room:T.Group){
     }
   })
   const geo=new T.BufferGeometry(),position:number[]=[],uv:number[]=[],indices:number[]=[]
-  const books= new T.InstancedMesh(new T.BoxGeometry(),new T.MeshStandardMaterial({color:'#9d8b7c',roughness:.94}),9)
+  const books=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshStandardMaterial({color:'#fff8ed',roughness:.89}),27)
+  const edges=paint(64,128,c=>{
+    c.fillStyle='#dccfb7';c.fillRect(0,0,64,128)
+    const rng=randomSequence(256)
+    for(let y=1;y<128;y+=2){
+      c.fillStyle='rgba(74,55,40,'+(.05+rng()*.11).toFixed(3)+')'
+      c.fillRect(0,y,64,1)
+    }
+  })
+  const pages=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshStandardMaterial({color:'#eee6d9',roughness:.96,map:edges}),9)
+  books.name='hardcase book covers and spines';pages.name='bound and stacked page blocks'
   const transform=new T.Object3D(),ink=new T.Color()
   for(let i=0;i<9;i++){
     const row=i<5?0:1,x=(i%5)*.097-.218,y=row*.335+.405,z=.021
     const w=.070+(i%3)*.008,h=.145+(i%4)*.027,d=.136
-    transform.position.set(x,y+h/2,z);transform.scale.set(w,h,d);transform.updateMatrix()
-    books.setMatrixAt(i,transform.matrix)
-    books.setColorAt(i,ink.set(['#bda588','#524b54','#72817b','#826370','#c6bf99','#5f5d70','#9b785f','#5b5f53','#68546a'][i]))
+    const cover=ink.set(['#bda588','#524b54','#72817b','#826370','#c6bf99','#5f5d70','#9b785f','#5b5f53','#68546a'][i])
+    const board=i%3===1?.004:.006
+    for(const side of [-1,1]){
+      transform.position.set(x+side*(w-board)*.5,y+h/2,z-.001)
+      transform.scale.set(board,h,d);transform.updateMatrix()
+      const index=i*3+(side===-1?0:1)
+      books.setMatrixAt(index,transform.matrix);books.setColorAt(index,cover)
+    }
+    transform.position.set(x,y+h/2,z+(d-.008)/2)
+    transform.scale.set(w,h,.006);transform.updateMatrix()
+    books.setMatrixAt(i*3+2,transform.matrix);books.setColorAt(i*3+2,cover)
+    transform.position.set(x,y+h/2,z-.001)
+    transform.scale.set(w-2*board,h-.007,d-.012);transform.updateMatrix()
+    pages.setMatrixAt(i,transform.matrix)
     const base=position.length/3
     position.push(x-w/2,y,z+d/2+.0005,x+w/2,y,z+d/2+.0005,x-w/2,y+h,z+d/2+.0005,x+w/2,y+h,z+d/2+.0005)
     uv.push(i/9,0,(i+1)/9,0,i/9,1,(i+1)/9,1)
     indices.push(base,base+1,base+2,base+1,base+3,base+2)
   }
-  shelf.add(books)
+  shelf.add(pages,books)
   geo.setAttribute('position',new T.Float32BufferAttribute(position,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   geo.setIndex(indices);geo.computeVertexNormals()
   k.mesh(shelf,geo,[0,0,0],new T.MeshStandardMaterial({map:spines,roughness:.93}))

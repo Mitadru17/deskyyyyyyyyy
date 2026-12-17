@@ -42,19 +42,26 @@ test('room hardware uses one real controller asset in three independent mounts',
     const twins=controllers.map(m=>m.children.find(x=>x.name.endsWith('_scan')))
     assert(twins.every(Boolean))
     assert.equal(new Set([source,...twins]).size,3)
-    const getMesh=x=>{let mesh;x.traverse(o=>{if(o.isMesh)mesh=o});return mesh}
-    const original=getMesh(source)
-    assert(original.castShadow&&original.receiveShadow)
-    assert.equal(original.material.side,T.DoubleSide,'the inner surface stops scan gaps revealing the room')
-    assert.equal(original.geometry.index.count/3,18336)
+    const getMeshes=x=>{const meshes=[];x.traverse(o=>{if(o.isMesh)meshes.push(o)});return meshes}
+    const originals=getMeshes(source)
+    assert(originals.length>10&&originals.length<=22,'visible hardware retains distinct physical finishes')
+    assert(originals.every(mesh=>mesh.castShadow&&mesh.receiveShadow&&mesh.material.side===T.DoubleSide))
+    const rubber=originals.find(mesh=>mesh.material.name.includes('Analog caps'))
+    assert(rubber?.material.normalMap&&rubber.material.roughness>=.7,'thumb caps use a grained rubber finish')
+    const modelTriangles=originals.reduce((count,mesh)=>count+mesh.geometry.index.count/3,0)
+    assert(modelTriangles<30000,'preserve manufactured details on a WebGL mesh budget')
     kit.root.updateMatrixWorld(true)
     const bounds=x=>new T.Box3().setFromObject(x,true)
     const cabinetTop=bounds(cabinet).max.y
     const boxes=twins.map((t,i)=>{
-      const mesh=getMesh(t)
-      assert.equal(mesh.geometry,original.geometry)
-      assert.equal(mesh.material,original.material)
-      assert(!mesh.castShadow&&!mesh.receiveShadow&&mesh.userData.decoration)
+      const parts=getMeshes(t)
+      assert.equal(parts.length,originals.length)
+      assert.deepEqual(t.scale.toArray(),source.scale.toArray())
+      parts.forEach((mesh,j)=>{
+        assert.equal(mesh.geometry,originals[j].geometry)
+        assert.equal(mesh.material,originals[j].material)
+        assert(!mesh.castShadow&&!mesh.receiveShadow&&mesh.userData.decoration)
+      })
       assert.equal(controllers[i].children.filter(n=>n.userData.proxyVisual&&n.visible).length,0)
       const box=bounds(t)
       assert(box.min.y>=cabinetTop-.001,'mount must clear the cabinet top')
@@ -74,7 +81,7 @@ test('room hardware uses one real controller asset in three independent mounts',
       triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3
       draws++
     })
-    assert(triangles<61000&&draws<=35)
+    assert(triangles<81000&&draws<=72)
     console.log(JSON.stringify({triangles,draws,downloadCount:loads,consoleDimensionsM:bounds(ps).getSize(new T.Vector3()).toArray(),scanClearancesAboveCabinet:boxes.map(x=>x.min.y-cabinetTop),controllerSeparationM:boxes[0].min.z-boxes[1].max.z}))
     handle.dispose()
     assert.equal(deskController.children.length,0)

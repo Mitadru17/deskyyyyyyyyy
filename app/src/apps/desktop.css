@@ -97,3 +97,31 @@
   .desk-window{inset:10px}
   .desk-poster-grid{grid-template-columns:1fr}
 }
+
+/* A calm desktop shell, distinct from the portfolio's editorial windows. */
+.desktop-glass{grid-template-rows:auto minmax(0,1fr) auto}
+.desktop-bar{background:#0e1420e8;border-bottom-color:#b8cbeb2b;padding-block:3px}
+.desktop-bar strong,.desktop-screen button,.desk-icon-label{font-family:system-ui,-apple-system,sans-serif}
+.desktop-bar .screen-back{background:#f3f6fd;color:#161e30;border-radius:7px;text-transform:none}
+.desktop-surface{padding:3cqh 2.4cqw}
+.desk-icon-grid{gap:1.5cqh .8cqw}
+.desk-icon,.desk-icon[data-easter=true]{border:1px solid transparent;border-radius:7px;background:transparent;color:#fff;box-shadow:none;align-items:center;justify-content:flex-start;gap:5px;text-align:center;padding:6px 4px;min-height:65px}
+.desk-icon[aria-pressed=true]{border-color:#bfe2ff68;background:#b8d9fd36}
+.desk-icon-mark{width:clamp(32px,4.6cqw,54px);height:clamp(32px,4.6cqw,54px);align-self:center;border-radius:22%;background:linear-gradient(#f7ffff 0%, var(--icon-accent) 42%);box-shadow:0 2px 5px #02061288,inset 0 0 0 1px #353d5960}
+.desk-icon-mark svg{width:72%;height:72%}
+.desk-icon-label{text-shadow:0 1px 3px #000,0 0 8px #000;line-height:1.18;max-width:100%;overflow-wrap:anywhere}
+.desk-window{border:1px solid #3a4f7a;border-radius:12px;box-shadow:0 12px 36px #0008;background:#f7f8fc}
+.desk-win-bar{background:#20293c}.desk-win-close{background:#edf2fd;border-radius:6px}
+.desktop-dock{display:flex;align-items:center;justify-content:center;gap:5px;min-height:49px;background:#131a29e8;border-top:1px solid #adcbec3d;color:#e2eafa;position:relative}
+.desktop-dock>button{min-width:36px;min-height:39px;display:grid;place-items:center;padding:4px 7px;border:1px solid transparent;border-radius:7px;background:none}
+.desktop-dock>button:hover,.desktop-dock>button[aria-pressed=true]{border-color:#c8dcfd52;background:#e1f0ff25}
+.desktop-dock svg{width:23px;height:23px;background:var(--icon-accent);color:#101522;border-radius:5px;padding:3px}
+.desk-launch-mark{display:grid;grid-template-columns:repeat(2,6px);gap:2px;margin:0 9px 0 3px}
+.desk-launch-mark i{width:6px;height:6px;background:#acdcff}
+.desktop-tray{position:absolute;right:12px;font:600 11px/1 system-ui}
+@media(hover:hover){.desk-icon:hover,.desk-icon[data-easter=true]:hover{background:#bbd4ff30;border-color:#cbe1ff66}}
+@media(max-width:650px){.desktop-tray{display:none}.desktop-surface{overflow-y:auto}.desk-icon-grid{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:none!important;grid-auto-flow:row}.desk-window{position:fixed;inset:65px 14px 68px}.desktop-dock>button{min-width:42px;min-height:44px}}
+.desktop-actions{display:flex;align-items:center;gap:6px}
+.desktop-actions>button:not(.screen-back){padding:0 10px;border:1px solid #8ca3ca68;border-radius:7px;background:#27354b;color:#fafcff;font-size:12px;text-transform:none}
+.desktop-actions>button:hover{filter:brightness(1.2)}
+@media(max-width:520px){.desktop-bar strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:29vw;font-size:10px}.desktop-actions>button:not(.screen-back),.desktop-actions .screen-back{padding-inline:8px;font-size:11px}}

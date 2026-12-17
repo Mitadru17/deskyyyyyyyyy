@@ -7,6 +7,7 @@ import {TURN_STEP,useInspectionTurn} from './useInspectionTurn'
 import './utility.css'
 
 type MoodKey=Saved['preferences']['lighting']
+const moodArtwork:Record<MoodKey,[string,string,string]>={late:['#66a9ff','#b683ff','#f89ad6'],print:['#b0e1ff','#f5f8fb','#ffcc9e'],after:['#f257bd','#9460f9','#56dcf0'],low:['#3e5596','#65518e','#a5749e']}
 
 const MOOD_LIST:{id:MoodKey,label:string,note:string}[]=[
   {id:'late',label:'LATE SHIFT',note:'Balanced night studio'},
@@ -129,6 +130,13 @@ export function UtilityPanel({utility,focus,bottleLive,accessories,setAccessoryC
       </div>
       <small>{weather.source.startsWith('Open-Meteo')?<a href="https://open-meteo.com/">{weather.source}</a>:weather.source}</small>
     </div>:<div className="utility-body">
+      <div className="rgb-pad-visual" aria-hidden="true" style={{
+        '--tone-a':moodArtwork[lighting][0],'--tone-b':moodArtwork[lighting][1],'--tone-c':moodArtwork[lighting][2],'--tone-opacity':Math.min(1,brightness*.76)
+      } as React.CSSProperties}>
+        <span>LIGHT STUDY <b>01</b></span><strong>{MOOD_LIST.find(m=>m.id===lighting)?.label}</strong>
+        <svg viewBox="0 0 330 68" fill="none"><path d="M0 52C38 16 68 62 110 35s60-23 96-2 85 10 124-18M0 60c38-36 68 10 110-17s60-23 96-2 85 10 124-18M0 43C38 7 68 53 110 26s60-23 96-2 85 10 124-18M0 34C38-2 68 44 110 17s60-23 96-2 85 10 124-18" stroke="currentColor" strokeWidth="1.2"/></svg>
+        <i/><i/><i/>
+      </div>
       <div className="rgb-grid" role="group" aria-label="Lighting moods">
         {MOOD_LIST.map(m=><button key={m.id} className="rgb-mood" data-mood={m.id}
           aria-pressed={lighting===m.id} onClick={()=>setLighting(m.id)}>

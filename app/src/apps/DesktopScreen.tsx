@@ -7,6 +7,7 @@ import {posters} from './design/content'
 import {devProjects,stackGroups} from './dev/content'
 import {featuredWorks,studios} from './showcase/content'
 import {audioEngine} from '../audio/audioEngine'
+import {resetWallpaper,setWallpaperFromFile,wallpaperSnapshot,watchWallpaper} from '../state/desktopWallpaper'
 import {laptopIconPaths} from './laptopIcons'
 import './desktop.css'
 
@@ -189,6 +190,9 @@ export function DesktopScreen({display,mode,rect,exit,reduced}:Props){
   const state=snap[display]
   const cfg=DESKTOPS[display]
   const focused=mode==='focused'
+  const useCustom=useSyncExternalStore(watchWallpaper,wallpaperSnapshot,()=> '')
+  const [wallpaperError,setWallpaperError]=useState('')
+  const fileInput=useRef<HTMLInputElement>(null)
   const wallpaper=getWallpaperDataUrl(display)
 
   useLayoutEffect(()=>{
@@ -245,15 +249,26 @@ export function DesktopScreen({display,mode,rect,exit,reduced}:Props){
     }}
     onCancel={e=>{e.preventDefault();handleEscape()}}>
     {!focused?<button className="cancel-push" onClick={handleBackToDesk}>{mode==='exiting'?'Returning…':'← Back to desk'}</button>:
-      <div className="desktop-glass" style={{...(rect??undefined),backgroundImage:`url("${wallpaper}")`}}>
+      <div className="desktop-glass" style={{...(rect??undefined),backgroundSize:useCustom?'cover':undefined,backgroundImage:`url("${wallpaper}")`}}>
         <div className="desktop-bar">
           <strong>{cfg.code}<span>{activeIcon?` · ${activeIcon.label.toUpperCase()}`:''}</span></strong>
-          <button className="screen-back" onClick={handleBackToDesk} aria-label="Back to desk">← <span>Back to </span>desk</button>
+          <div className="desktop-actions">
+            <input ref={fileInput} hidden type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif" aria-label="Choose desktop wallpaper file" onChange={async e=>{
+              const file=e.target.files?.[0]
+              e.target.value=''
+              if(!file)return
+              setWallpaperError('')
+              try{await setWallpaperFromFile(file)}catch(error){setWallpaperError(error instanceof Error?error.message:'Could not open this image.')}
+            }}/>
+            <button type="button" onClick={()=>fileInput.current?.click()} title="Use a photo across these displays on this browser only">Wallpaper</button>
+            {useCustom&&<button type="button" className="wallpaper-reset" aria-label="Restore original wallpaper" onClick={()=>{setWallpaperError('');resetWallpaper()}}>Reset</button>}
+            <button className="screen-back" onClick={handleBackToDesk} aria-label="Back to desk">← <span>Back to </span>desk</button>
+          </div>
         </div>
-        <div className="desktop-surface">
+        <div className="desktop-surface">{wallpaperError&&<div className="desk-easter-note" role="alert">{wallpaperError}</div>}
           <div className="desk-icon-grid" role="group" aria-label={cfg.title+' desktop apps'}>
             {cfg.icons.map(icon=>{
-              const paths=display==='laptop'?laptopIconPaths(icon.id):undefined
+              const paths=laptopIconPaths(icon.id)
               return <button key={icon.id} type="button" className="desk-icon"
                 data-icon={icon.id} data-easter={icon.kind==='easter_egg'}
                 style={{'--icon-accent':icon.accent} as React.CSSProperties}
@@ -282,6 +297,17 @@ export function DesktopScreen({display,mode,rect,exit,reduced}:Props){
               <AppContent display={display} appId={state.openAppId} videoRef={videoRef}/>
             </div>
           </div>}
+        </div>
+        <div className="desktop-dock" aria-label="Pinned apps">
+          <span className="desk-launch-mark" aria-hidden="true"><i/><i/><i/><i/></span>
+          {cfg.icons.filter(icon=>icon.kind==='app').slice(0,4).map(icon=><button key={icon.id} type="button"
+            title={icon.label} aria-label={icon.label+' pinned shortcut'} onClick={()=>desktopStore.openApp(display,icon.id)}
+            aria-pressed={state.openAppId===icon.id} style={{'--icon-accent':icon.accent} as React.CSSProperties}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              {laptopIconPaths(icon.id)?.map(path=><path d={path} key={path}/>)}
+            </svg>
+          </button>)}
+          <span className="desktop-tray" aria-label="English keyboard">◉ &nbsp; ENG</span>
         </div>
       </div>}
   </dialog>

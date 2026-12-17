@@ -34,13 +34,13 @@ export function mountAirflow(ac:T.Object3D){
     if(!stream.visible)return false
     const ease=T.MathUtils.smoothstep(amount,0,1)
     for(const {shape,ink,i} of strands){
-      const phase=reduced?i*.94:now*.00295+i*1.55
+      const phase=reduced?i*.94:now*.0024+i*1.24
       const p=shape.attributes.position
       for(let j=0;j<p.count;j++){
         const t=(j%29)/28, v=1-Math.floor(j/29)
-        const y=-.103*t-.018*t*Math.sin(t*8-phase+.66)
+        const y=-.046*t-.046*t*t-.021*t*Math.sin(t*7-phase+.66)
         const width=(.003+.009*Math.sin(Math.PI*t))*(.61+.39*ease)
-        p.setXYZ(j,-.245+i*.163+.024*t*Math.sin(t*7-phase)+v*width,y+v*width*.47,.009+t*(.16+.228*ease))
+        p.setXYZ(j,-.245+i*.163+.024*t*Math.sin(t*7-phase)+v*width,y+v*width*.47,.009+t*(.18+.28*ease))
       }
       p.needsUpdate=true;ink.uniforms.ease.value=ease;ink.uniforms.phase.value=phase
     }

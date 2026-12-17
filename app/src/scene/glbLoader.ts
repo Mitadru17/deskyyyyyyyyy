@@ -40,7 +40,7 @@ export function cloneMediaControllers(root:T.Object3D, deskController:T.Object3D
     if(!mount)continue
     const visual=deskController.clone(true)
     visual.name=name+'_scan'
-    visual.scale.multiplyScalar(.9)
+    // All three devices use the same true-scale 160 mm shell.
     visual.rotation.y += name===MEDIA_CONTROLLER_MOUNTS[0]?-.09:.085
     const bounds=new T.Box3().setFromObject(visual,true)
     const centre=bounds.getCenter(new T.Vector3())

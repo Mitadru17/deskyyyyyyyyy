@@ -4,6 +4,7 @@ import * as T from 'three'
 import type {Focus} from '../state/screen'
 import type {Desk} from '../scene'
 import {bindKeyboardCaps,onKeyMotion} from './keyboardCaps'
+import {mousePulse,onMouseMotion} from './mouseInput'
 import {inspectionPose,type InspectionId} from './inspectionPose'
 
 // During the handoff erase only the desk pass, exposing the print layout below
@@ -39,6 +40,10 @@ export function InspectionPass({desk,focus,id,reduced}:Props){
     if(id!=='keyboard')return
     const detach=onKeyMotion(invalidate)
     return ()=>{detach();keyboard.current?.reset();keyboard.current=null}
+  },[id,invalidate])
+  useLayoutEffect(()=>{
+    if(id!=='mouse')return
+    return onMouseMotion(invalidate)
   },[id,invalidate])
   const travel=useRef({t:0,last:0,done:false,yaw:0,pitch:0,refit:true})
   useLayoutEffect(()=>{
@@ -93,6 +98,14 @@ export function InspectionPass({desk,focus,id,reduced}:Props){
     }
     pose.apply(camera,s.t,s)
     if(keyboard.current?.update(now,reduced))invalidate()
+    if(id==='mouse'&&mode==='focused'&&!reduced){
+      const pulse=mousePulse(now)
+      if(pulse){
+        pose.node.rotateZ(pulse.roll);pose.node.rotateX(pulse.pitch)
+        pose.node.updateMatrixWorld(true)
+        invalidate()
+      }
+    }
     // Production GLBs can resolve after the lift starts.
     pose.node.traverse(o=>{if(!layers.has(o)){layers.set(o,o.layers.mask);o.layers.set(1)}})
     const amount=T.MathUtils.smoothstep(s.t,.44,.84)

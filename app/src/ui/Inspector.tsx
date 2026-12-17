@@ -2,6 +2,7 @@ import {useLayoutEffect,useRef,useState} from 'react'
 import {stories,type StoryId} from '../stories'
 import type {Focus} from '../state/screen'
 import {TypingTest} from './TypingTest'
+import {MouseTest} from './MouseTest'
 import {TURN_STEP,useInspectionTurn} from './useInspectionTurn'
 import './inspection.css'
 
@@ -39,7 +40,7 @@ export function Inspector({id,focus,live,reduced}:Props){
     return ()=>panel.close()
   },[])
   const frames=Math.round(angle.yaw/step)+2
-  return <dialog className="inspector" ref={dialog} data-mode={focus.mode} data-reduced={reduced}
+  return <dialog className="inspector" ref={dialog} data-mode={focus.mode} data-reduced={reduced} data-story={id}
     aria-labelledby="story-title" aria-describedby="story-text"
     onCancel={e=>{e.preventDefault();exit()}}
     onKeyDown={e=>{
@@ -63,7 +64,7 @@ export function Inspector({id,focus,live,reduced}:Props){
       {!live&&(missing?<span className="missing">Preview unavailable</span>:
         <img draggable={false} alt="" src={'/inspect/'+id+'-'+frames+'.png'} onError={()=>setMissing(true)}/>)}
     </div>
-    {id==='keyboard'&&ready?<TypingTest/>:<div className="story-helper">Drag to turn <span>/</span> Esc to return</div>}
+    {id==='keyboard'&&ready?<TypingTest/>:id==='mouse'&&ready?<MouseTest/>:<div className="story-helper">Drag to turn <span>/</span> Esc to return</div>}
     <div className="turn-buttons" role="group" aria-label="Rotation" data-yaw={angle.yaw} data-pitch={live?angle.pitch:0}>
       <button disabled={!ready||missing} aria-disabled={angle.yaw<=-65} onClick={()=>turn(angle.yaw-step,angle.pitch)}>← Rotate left</button>
       <button disabled={!ready||missing} aria-disabled={angle.yaw>=65} onClick={()=>turn(angle.yaw+step,angle.pitch)}>Rotate right →</button>

@@ -2,6 +2,7 @@ import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {group,type Kit,type Vec} from './kit'
 import {paint,randomSequence} from './textures'
+import {CEILING_WASH} from './scene/ceilingAccent'
 
 export const BED_CENTER:Vec=[2.68,-.74,2.72]
 
@@ -25,11 +26,14 @@ export function addBedroom(k:Kit,room:T.Group){
   })
   plaster.wrapS=plaster.wrapT=T.RepeatWrapping;plaster.repeat.set(14,12)
   const ceiling=new T.MeshStandardMaterial({color:'#79757b',map:plaster,bumpMap:plaster,bumpScale:.0012,roughness:.96,envMapIntensity:.21})
+  ceiling.userData[CEILING_WASH]=true
   shellBox([.105,2.17,2.08],[7.25,.10,5.18],ceiling).name='interior plaster ceiling'
   // Continue the plaster in the optional wide room cutaway, never in the normal room.
   const cap=shellBox([.105,2.17,5.554],[7.25,.10,1.77],ceiling)
   cap.name='room overview ceiling cap';cap.visible=false;cap.castShadow=false
-  shellBox([.105,.711,4.64],[7.25,2.902,.10],'#484856').name='interior rear wall'
+  const rearPlaster=new T.MeshStandardMaterial({color:'#484856',roughness:.92,metalness:.02})
+  rearPlaster.userData[CEILING_WASH]=true
+  shellBox([.105,.711,4.64],[7.25,2.902,.10],rearPlaster).name='interior rear wall'
   shellBox([.105,-.712,4.578],[7.17,.056,.024],'#36313a',.003)
   shellBox([.105,2.092,-.459],[7.15,.019,.038],'#52515e',.002).name='ceiling rear rebate'
   shellBox([.105,2.092,4.58],[7.15,.019,.038],'#52515e',.002)
@@ -64,7 +68,7 @@ export function addBedroom(k:Kit,room:T.Group){
   led.name='room_ac_indicator';led.visible=false
 
   const bed=group(room,'bedroom_bed',BED_CENTER)
-  k.contact(bed,0,0,1.26,2.12)
+  const bedShadow=k.contact(bed,0,0,1.26,2.12)
   const walnut=paint(256,128,c=>{
     const rand=randomSequence(701)
     c.fillStyle='#a08470';c.fillRect(0,0,256,128)
@@ -105,7 +109,7 @@ export function addBedroom(k:Kit,room:T.Group){
   weave.wrapS=weave.wrapT=T.RepeatWrapping;weave.repeat.set(16,24)
   const fabric=(color:string)=>new T.MeshStandardMaterial({color,bumpMap:weave,bumpScale:.00039,
     roughness:.91,envMapIntensity:.27,side:T.DoubleSide})
-  const cotton=fabric('#ecedeb'),duvet=fabric('#b8c9d3'),blush=fabric('#af9697')
+  const cotton=fabric('#ece8e0'),duvet=fabric('#d9cdb8'),blush=fabric('#af9697')
   mesh(bed,new RoundedBoxGeometry(1.11,.206,1.89,4,.063),[0,.294,-.015],cotton).name='piped cotton mattress'
   const corners:Vec[]=[[-.50,.324,-.934],[-.548,.324,-.885],[-.548,.324,.856],[-.50,.324,.913],[.50,.324,.913],[.548,.324,.856],[.548,.324,-.885],[.50,.324,-.934],[-.50,.324,-.934]]
   cord(bed,corners,.0024,seam)
@@ -156,6 +160,10 @@ export function addBedroom(k:Kit,room:T.Group){
     pillow.rotation.y=roll
     mesh(pillow,geo,[0,0,0],material)
     cord(pillow,[[-sx*.46,.002,-sz*.38],[-sx*.42,.004,-sz*.47],[sx*.42,.004,-sz*.47],[sx*.46,.002,-sz*.38]],.0017,seam)
+  }
+  for(const node of bed.children){
+    // Keep contact shading; hide only fallback upholstery once the authored GLB loads.
+    if(node!==bedShadow)node.userData.proxyVisual=true
   }
   const table=group(room,'bedside_walnut_table',[3.455,-.74,3.53])
   box(table,[0,.216,0],[.29,.283,.366],wood,.014)

@@ -27,7 +27,7 @@ import { clothHand, createWipeCloth, wipeAtRay, wipeFrom, type WipeContact } fro
 import { mountRoomDrag } from './scene/roomDrag'
 import {createRoomInteractions,roomDefaults,type RoomAction,type RoomSettings} from './scene/roomInteractions'
 import {updateMinibar} from './scene/minibar'
-import {createRoomFocusPicker,editorialPrints,isRoomPoster,roomFocusLabels,type RoomFocus} from './scene/roomFocus'
+import {beanbagModels,createRoomFocusPicker,editorialPrints,isRoomPoster,roomFocusLabels,type RoomFocus} from './scene/roomFocus'
 import {createCouchReveal} from './scene/couchReveal'
 import './ui/room-focus.css'
 import { weatherStore, type WeatherSnapshot } from './env/weatherProvider'
@@ -91,7 +91,7 @@ function Model({screen,roomView,roomFocus=null,focusRoom,balconyView,enterBalcon
   const idleMotion=useRef(false)
   const headPointer=useRef({x:0,y:0})
   const {gl,scene,camera,size,invalidate,setDpr}=useThree()
-  const movingCamera=!reduced&&(state.phase==='rising'||state.phase==='seating')
+  const movingCamera=!reduced&&(state.phase==='rising'||state.phase==='seating'||screen.mode==='entering'||screen.mode==='exiting')
   const dprProbe=useRef<ReturnType<typeof motionSampler>|null>(null)
   const previousPressure=useRef(false)
   const motionTier=useRef(false)
@@ -182,13 +182,15 @@ function Model({screen,roomView,roomFocus=null,focusRoom,balconyView,enterBalcon
     const hidden=document.hidden
     const idle=!reduced&&state.phase==='explore'&&screen.mode==='idle'&&!hidden
     const plantMotion=updatePlants(desk.roomNodes.plants,camera,now,idle,rc)
+    const rightVisible=rc&&apertureInView(desk.roomNodes.win,camera)
     const viewMotion=idle&&(
-      (rc&&(windowView||isRain(w)||w.dayPhase!=='night')&&apertureInView(desk.roomNodes.win,camera))||
+      (rightVisible&&(windowView||isRain(w)||w.dayPhase!=='night'))||
       (bo&&(balconyView||isRain(w))&&apertureInView(desk.roomNodes.balc,camera))
     )
     const accentMotion=ceilingLed.update(ledSetting,now,reduced,state.phase==='explore',idle&&roomView&&!roomFocus)
-    idleMotion.current=plantMotion||viewMotion||accentMotion
-    const ext=outdoors.update(now,w,{reduced:reduced||(!rc&&!bo),rightOpen:rc,balconyOpen:bo,windowFocused:windowView,balconyFocus:balconyView,hidden})
+    const jerseysMoving=desk.roomNodes.footballJerseys.update(camera,now,idle)
+    idleMotion.current=plantMotion||viewMotion||accentMotion||jerseysMoving
+    const ext=outdoors.update(now,w,{reduced:reduced||(!rc&&!bo),rightOpen:rc,rightVisible,balconyOpen:bo,windowFocused:windowView,balconyFocus:balconyView,balconySkyCamera:balconyView&&camera instanceof PerspectiveCamera?camera:undefined,hidden})
     const can=desk.objects.get('monster_can')?.getObjectByName('glb_visual_monster_can')
     const fridgeMoving=updateMinibar(desk.root,can,now,reduced)
     const roomMotion=roomActions.update(now,reduced,camera,idle)
@@ -228,8 +230,9 @@ function Model({screen,roomView,roomFocus=null,focusRoom,balconyView,enterBalcon
     return mountRoomDrag(desk.root,camera,gl.domElement,{
       enabled:()=>latest.current.state.phase==='explore',invalidate,reduced,
       accent:()=>{setRoomSettings(roomActions.toggle('pillow'));invalidate()},
+      inspectBeanbag:name=>focusRoom?.(name===beanbagModels.beanbag_olive?'beanbag_olive':'beanbag_russet'),
     })
-  },[roomView,balconyView,windowView,roomFocus,screen.mode,desk,camera,gl,invalidate,reduced,roomActions,setRoomSettings])
+  },[roomView,balconyView,windowView,roomFocus,screen.mode,desk,camera,gl,invalidate,reduced,roomActions,setRoomSettings,focusRoom])
   const couchActive=roomView&&!balconyView&&!windowView&&roomFocus==='couch'&&state.phase==='explore'
   useLayoutEffect(()=>{
     if(!couchActive){
@@ -565,6 +568,9 @@ export default function Stage(props:Props){
       <button type="button" onClick={()=>focusRoom(editorialPrints[0][0])}>Posters</button>
       <button type="button" onClick={()=>focusRoom('minibar')}>Minibar</button>
       <button type="button" onClick={()=>focusRoom('couch')}>Couch</button>
+      <button type="button" onClick={()=>focusRoom('jerseys')}>Jerseys</button>
+      <button type="button" onClick={()=>focusRoom('beanbag_olive')}>Olive beanbag</button>
+      <button type="button" onClick={()=>focusRoom('beanbag_russet')}>Russet beanbag</button>
       <button type="button" aria-pressed={roomSettings.pillow} onClick={()=>roomControl.current?.('pillow')}>Move cushion</button>
       <button type="button" aria-pressed={roomSettings.ac} onClick={()=>roomControl.current?.('ac')}>{roomSettings.ac?'AC off':'AC on'}</button>
     </>}

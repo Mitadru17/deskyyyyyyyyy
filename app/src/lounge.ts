@@ -74,15 +74,16 @@ export function addLounge(k:Kit,room:T.Group){
   cushion(sofa,[-.50,.47,.15],[.24,.243,.09],.042,terra,-.34,-.25).name='room_sofa_accent_cushion'
   addCouchRemote(k,sofa)
 
-  // Side bouquet on a wall-supported ledge. No legs or vase in the balcony walking lane.
-  const flowers=group(room,'lounge_side_flowers',[-3.27,-.10,-.25])
+  // The shelf sits above the couch back, anchored to the left wall rather than passing through upholstery.
+  const flowers=group(room,'lounge_side_flowers',[-3.263,.062,-.258])
   flowers.userData.decoration=true
-  box(flowers,[-.043,-.015,0],[.22,.030,.205],'#645248',.004).name='wall-mounted walnut flower ledge'
-  box(flowers,[-.133,-.051,.031],[.022,.066,.057],'#3e3733',.002).name='concealed side ledge bracket'
+  box(flowers,[-.039,-.018,.004],[.246,.036,.221],'#645248',.004).name='wall-mounted walnut flower ledge'
+  box(flowers,[-.141,-.052,.031],[.027,.071,.058],'#3e3733',.002).name='concealed side ledge bracket'
   const foot=[[0,0],[.044,0],[.048,.012],[.046,.058],[.035,.096],[.022,.126],[.023,.143],
     [.020,.146],[.017,.142],[.018,.130]]
-  const vase=group(flowers,'side_ceramic_vase',[.012,.001,.012])
+  const vase=group(flowers,'side_ceramic_vase',[.012,0,.012])
   vase.userData.decoration=true
+  k.haze(flowers,[.012,.0003,.012],.108,.095,'#201b1e',.54,true).name='vase foot contact on walnut'
   const baseVase=mesh(vase,new T.LatheGeometry(foot.map(([r,y])=>new T.Vector2(r,y)),24),[0,0,0],
     new T.MeshStandardMaterial({color:'#747773',roughness:.34,metalness:.04}))
   baseVase.name='smoked-glaze stoneware vase';baseVase.userData.proxyVisual=true

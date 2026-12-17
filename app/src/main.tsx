@@ -99,7 +99,7 @@ function App(){
   const item=active?lookup(active):null
   const lit=power(state)
   const effectiveRoomLight=explore?saved.preferences.roomLightOn:lit.room
-  const screen=useFocus(explore&&lit.monitor,webgl)
+  const screen=useFocus(explore,webgl)
   const image=explore?'studio':lit.laptop?'laptop':'off'
   const flights=useRef(new Set<Animation>())
   function position(id:Id){
@@ -150,6 +150,17 @@ function App(){
     if(explore){
       if(screen.shelvesOpen&&screen.mode==='focused'&&!screen.story&&!screen.utility){
         hover(null);choose(id);screen.open(id)
+        return
+      }
+      if(id==='switch_laptop'||id==='switch_monitors'){
+        if(screen.active)return
+        hover(null);choose(null);dialog.current?.close()
+        audioEngine.playSfx('switch')
+        send({type:id==='switch_laptop'?'TOGGLE_LAPTOP':'TOGGLE_BANK'})
+        return
+      }
+      if(isDisplay(id)&&!lit[id]){
+        setHint('Use the '+(id==='laptop'?'laptop switch':'monitor bank switch')+' to power this display.')
         return
       }
       if(id==='switch_room'){
@@ -233,6 +244,9 @@ function App(){
   },[])
   function hintLabel(id:Id){
     if(id==='switch_room')return 'Toggle room light ↗'
+    if(id==='switch_laptop')return lit.laptop?'Turn laptop off ↗':'Turn laptop on ↗'
+    if(id==='switch_monitors')return lit.monitor?'Turn displays off ↗':'Turn displays on ↗'
+    if(isDisplay(id)&&!lit[id])return 'Powered off'
     if(id==='floor_lamp')return 'Toggle lamp ↗'
     if(id==='right_curtain')return 'Toggle window curtain ↗'
     if(id==='left_curtain')return 'Toggle balcony ↗'
@@ -250,7 +264,7 @@ function App(){
     data-poster={screen.posterFocus??undefined}
     data-room-view={roomView} data-room-focus={roomFocus??undefined} data-zone={screen.zone} data-shelves={screen.shelvesOpen}
     data-screen={screen.mode} data-phase={phase} data-bank={state.bank}
-    data-mood={saved.preferences.lighting} data-room-light={effectiveRoomLight} data-lamp-on={saved.preferences.lampOn}
+    data-laptop-powered={lit.laptop} data-bank-powered={lit.monitor} data-mood={saved.preferences.lighting} data-room-light={effectiveRoomLight} data-lamp-on={saved.preferences.lampOn}
     data-right-curtain={saved.preferences.rightCurtainOpen?'open':'closed'}
     data-window-view={windowView} data-balcony-view={balconyView} data-balcony={saved.preferences.balconyOpen?'open':'closed'}
     data-weather={weather.condition} data-day-phase={weather.dayPhase}
@@ -337,7 +351,7 @@ function App(){
     {!explore&&phase!=='loading'&&<button className="skip" onClick={()=>send({type:'SKIP_SETUP'})}>Skip setup ↗</button>}
     {explore&&<>
     {!roomView&&!balconyView&&!windowView&&<div className="shortcuts" aria-label="Display shortcuts">
-      {visible.slice(0,4).map(t=><button key={t.id} data-shortcut={t.id} onClick={()=>locate(t.id)}>{t.number} / {t.info}</button>)}
+      {visible.slice(0,4).map(t=><button key={t.id} data-shortcut={t.id} onClick={()=>locate(t.id)}>{t.number} / {t.info}{isDisplay(t.id)&&!lit[t.id]?' · off':''}</button>)}
     </div>}
     <footer>
       <div className="readout" role="status" data-selection={active??''}>
