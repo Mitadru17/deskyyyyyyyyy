@@ -46,7 +46,7 @@ export function addProps(k: Kit, parents:PropParents){
     return object(id,parent,[x,y,z],hit)
   }
 
-  // Desk props (V3-08 cleaned layout)
+  // Separated real-use zones: drinks on the left, working input row kept clear, dock and case staggered.
   const keyboard=rest('keyboard',mat,-.048,0,.266,.442,.151,[0,.033,0])
   tag(box(keyboard,[0,.008,0],[.44,.016,.15],'#efe3ce',.005))
   keys(k,keyboard)
@@ -60,7 +60,7 @@ export function addProps(k: Kit, parents:PropParents){
     oval(mouse,[0,.044,-.02],[.009,.011,.025],ink),
   ]) m.userData.proxyVisual=true
 
-  const watch=rest('watch',mat,-.359,0,.284,.17,.106,[0,.021,0])
+  const watch=rest('watch',mat,-.431,0,.286,.17,.106,[0,.021,0])
   watch.rotation.y=1.01
   tag(box(watch,[0,.004,0],[.025,.008,.186],'#3d2623',.004))
   tag(cyl(watch,[0,.009,0],.031,.016,'#b2afaa'))
@@ -71,7 +71,7 @@ export function addProps(k: Kit, parents:PropParents){
   tag(box(minute,[0,0,-.010],[.0013,.0008,.022],ink))
   tag(cyl(watch,[0,.0217,0],.0018,.0016,'#b2afaa',16))
 
-  const dock=rest('controller_dock',mat,-.048,0,.01,.174,.107,[0,.019,.057])
+  const dock=rest('controller_dock',mat,-.056,0,-.065,.174,.107,[0,.019,.057])
   tag(box(dock,[0,.021,0],[.173,.042,.11],black,.009))
   tag(box(dock,[0,.012,.055],[.147,.002,.001],pink,0,'lit'))
   tag(box(dock,[0,.0565,.001],[.081,.029,.041],dark,.006))
@@ -109,18 +109,18 @@ export function addProps(k: Kit, parents:PropParents){
     oval(cup,[0,0,.037],[.052,.084,.024],black)
   }
 
-  const buds=rest('earbuds',mat,.103,0,.053,.079,.047,[0,.026,.016])
+  const buds=rest('earbuds',mat,.205,0,.003,.079,.047,[0,.026,.016])
   buds.rotation.y=-.15
   tag(box(buds,[0,.023,0],[.075,.046,.048],'#edece9',.018))
   tag(box(buds,[0,.031,.024],[.061,.001,.0008],trim))
 
   // Far-left drinks: Monster can + neutral reusable water bottle (V3-08)
-  const can=rest('monster_can',mat,-.825,0,-.116,.071,.071,[0,.094,.028])
+  const can=rest('monster_can',mat,-.866,0,-.110,.071,.071,[0,.094,.028])
   tag(cyl(can,[0,.084,0],.034,.168,ink))
   tag(cyl(can,[0,.169,0],.032,.004,'#a5a8ae'))
   for(let i=-1;i<=1;i++)tag(box(can,[i*.01,.09,.033],[.004,.066,.002],'#aef634',0,'lit')).rotation.z=-.09
 
-  const bottle=rest('water_bottle',mat,-.725,0,-.126,.074,.074,[0,.11,.025])
+  const bottle=rest('water_bottle',mat,-.737,0,-.167,.074,.074,[0,.11,.025])
   const glassBottleMat=new T.MeshStandardMaterial({color:'#34464e',roughness:.24,metalness:.1,transparent:true,opacity:.86})
   const bBody=tag(cyl(bottle,[0,.092,0],.035,.184,glassBottleMat as unknown as string,24))
   bBody.material=glassBottleMat

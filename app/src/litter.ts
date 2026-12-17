@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { group, type Kit, type Vec } from './kit'
 import { papers } from './state/boot'
+import { paint } from './textures'
 
 const thermal = new T.Color('#eee5d3')
 
@@ -106,6 +107,21 @@ export function addWasteBin(k:Kit,floor:T.Group){
   k.mesh(bin,profile([[0,.001],[.075,.001],[.079,.004],[.082,.014],[.111,.232],[.111,.241]]),[0,0,0],body).name='tapered metal waste bin body'
   k.mesh(bin,profile([[.111,.241],[.113,.245],[.111,.249],[.106,.250],[.101,.247],[.100,.241]]),[0,0,0],lip).name='rolled smooth rim'
   k.mesh(bin,profile([[.100,.241],[.099,.227],[.074,.026],[.070,.020],[0,.020]]),[0,0,0],inside).name='deep dark open interior'
+  // A small powder-coated front badge sits outside the tapered wall, clear of the opening.
+  // Face it toward the seated sightline rather than directly down the room axis.
+  const yaw=-.68,r=.109
+  const label=paint(480,230,c=>{
+    c.fillStyle='#282d2b';c.fillRect(0,0,480,230)
+    c.fillStyle='#a8bb90';c.fillRect(7,7,466,216)
+    c.fillStyle='#272f29';c.fillRect(13,13,454,204)
+    c.fillStyle='#d8e4b7';c.font='900 87px Arial, sans-serif';c.textAlign='center'
+    c.fillText('RECYCLE',240,103,428)
+    c.font='900 81px Arial, sans-serif';c.fillText('ME',240,190)
+  })
+  const badge=k.graphic(bin,[Math.sin(yaw)*r,.123,Math.cos(yaw)*r],.153,.073,label)
+  badge.name='RECYCLE ME'
+  badge.rotation.y=yaw
+  badge.userData.decoration=true
   const opening=group(bin,'waste_bin_opening',[0,.245,0])
   opening.userData.dropRadius=.101
   return bin

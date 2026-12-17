@@ -302,7 +302,7 @@ function App(){
       {webgl&&phase==='seat_ready'&&points.chair&&<span className="seat-cue" data-chair-point aria-hidden="true"
         style={{left:points.chair.x,top:points.chair.y}}>Sit here</span>}
       {webgl&&cleaning&&points.waste_bin&&<span className="waste-cue" data-waste-opening
-        style={{left:points.waste_bin.x,top:points.waste_bin.y}} aria-hidden="true">BIN</span>}
+        style={{left:points.waste_bin.x,top:points.waste_bin.y}} aria-hidden="true">RECYCLE ME</span>}
       {webgl&&explore&&!roomView&&!balconyView&&!windowView&&visible.map(({id,label,number})=>{
         const point=points[id]
         if(!point)return null
@@ -360,6 +360,7 @@ function App(){
         <div className="preferences">
           <button aria-pressed={saved.preferences.motion==='reduced'} onClick={motion}>Reduce motion {saved.preferences.motion==='reduced'?'✓':''}</button>
           <button aria-pressed={!saved.preferences.sfxMuted} onClick={toggleSfxMuted}>Sound FX {saved.preferences.sfxMuted?'Muted':'On ✓'}</button>
+          <a href="/asset-credits.html" target="_blank" rel="noreferrer">Asset credits ↗</a>
           <button disabled={!saved.discoveries.length} onClick={reset}>Reset discoveries ({saved.discoveries.length})</button>
         </div>
       </div>

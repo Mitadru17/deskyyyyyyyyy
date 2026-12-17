@@ -35,10 +35,10 @@ export function addLounge(k:Kit,room:T.Group){
     for(let x=0;x<512;x+=3){c.fillStyle=x%2?'#2e233323':'#ddbbb323';c.fillRect(x,0,1,384)}
   })
   const rug=new T.MeshStandardMaterial({color:'#ded0c5',map:rugDye,bumpMap:rugDye,bumpScale:.002,roughness:.96,envMapIntensity:.25})
-  const weaveRug=mesh(room,new T.PlaneGeometry(1.93,1.36),[-2.33,-.737,1.13],rug)
+  const weaveRug=mesh(room,new T.PlaneGeometry(1.93,1.36),[-2.41,-.737,1.13],rug)
   weaveRug.rotation.x=-Math.PI/2;weaveRug.name='handwoven lounge rug'
   weaveRug.castShadow=false;weaveRug.userData.decoration=true;weaveRug.userData.excludeFit=true
-  const sofa=group(room,'two_seat_linen_sofa',[-2.30,-.74,.04])
+  const sofa=group(room,'two_seat_linen_sofa',[-2.60,-.74,.04])
   const linen=fabric('#8a8078'),backFabric=fabric('#746b69'),terra=fabric('#92716b')
   k.contact(sofa,0,0,1.63,.80)
   const cushion=(parent:T.Group,pos:Vec,size:Vec,r:number,material:T.Material,roll=0,pitch=0)=>{
@@ -69,6 +69,51 @@ export function addLounge(k:Kit,room:T.Group){
     cushion(sofa,[x,.512,-.184],[.594,.333,.154],.073,linen,x<0?-.015:.024,-.11)
   }
   cushion(sofa,[-.50,.47,.15],[.24,.243,.09],.042,terra,-.34,-.25).name='room_sofa_accent_cushion'
+
+  // Side bouquet on a wall-supported ledge. No legs or vase in the balcony walking lane.
+  const flowers=group(room,'lounge_side_flowers',[-3.27,-.10,-.25])
+  flowers.userData.decoration=true
+  box(flowers,[-.043,-.015,0],[.22,.030,.205],'#645248',.004).name='wall-mounted walnut flower ledge'
+  box(flowers,[-.133,-.051,.031],[.022,.066,.057],'#3e3733',.002).name='concealed side ledge bracket'
+  const foot=[[0,0],[.044,0],[.048,.012],[.046,.058],[.035,.096],[.022,.126],[.023,.143],
+    [.020,.146],[.017,.142],[.018,.130]]
+  const vase=group(flowers,'side_ceramic_vase',[.012,.001,.012])
+  vase.userData.decoration=true
+  const baseVase=mesh(vase,new T.LatheGeometry(foot.map(([r,y])=>new T.Vector2(r,y)),24),[0,0,0],
+    new T.MeshStandardMaterial({color:'#747773',roughness:.34,metalness:.04}))
+  baseVase.name='smoked-glaze stoneware vase';baseVase.userData.proxyVisual=true
+  const heads=[[-.028,.260,.029],[.051,.289,.020],[-.043,.225,.074],[.069,.238,.070],[.014,.274,.090]] as const
+  const base=new T.Vector3(.012,.122,.012),up=new T.Vector3(0,1,0),dummy=new T.Object3D()
+  const instanced=(geometry:T.BufferGeometry,color:string,count:number,name:string)=>{
+    const m=new T.InstancedMesh(geometry,new T.MeshStandardMaterial({color,roughness:.74}),count)
+    m.name=name;flowers.add(m)
+    return m
+  }
+  const stems=instanced(new T.CylinderGeometry(.0016,.0019,1,7),'#53664b',heads.length,'slender bouquet stems')
+  const leaves=instanced(new T.SphereGeometry(.5,9,6),'#66805c',heads.length,'folded bouquet leaves')
+  const petalGeo=new T.SphereGeometry(.5,9,6)
+  const blush=instanced(petalGeo,'#bd7988',15,'muted bougainvillea petals')
+  const cream=instanced(petalGeo,'#e2cfaa',10,'small warm ivory petals')
+  const centers=instanced(new T.SphereGeometry(.5,8,6),'#b89b60',heads.length,'warm flower centers')
+  let pinkId=0,whiteId=0
+  heads.forEach(([x,y,z],i)=>{
+    const head=new T.Vector3(x,y,z),axis=head.clone().sub(base)
+    dummy.position.copy(base).lerp(head,.5);dummy.quaternion.setFromUnitVectors(up,axis.clone().normalize())
+    dummy.scale.set(1,axis.length(),1);dummy.updateMatrix();stems.setMatrixAt(i,dummy.matrix)
+    dummy.position.copy(base).lerp(head,.62).add(new T.Vector3(i%2?.016:-.016,-.002,.005))
+    dummy.rotation.set(-.27,.44,i%2?-1.04:1.02);dummy.scale.set(.018,.043,.005)
+    dummy.updateMatrix();leaves.setMatrixAt(i,dummy.matrix)
+    const pink=i===0||i===2||i===4
+    for(let j=0;j<5;j++){
+      const a=j*Math.PI*2/5+i*.4,r=.012
+      dummy.position.set(x+Math.sin(a)*r,y+Math.cos(a)*r*.69,z+.007+Math.cos(a)*r*.36)
+      dummy.rotation.set(.38,-.24,-a);dummy.scale.set(.015,.023,.006);dummy.updateMatrix()
+      ;(pink?blush:cream).setMatrixAt(pink?pinkId++:whiteId++,dummy.matrix)
+    }
+    dummy.position.set(x,y,z+.010);dummy.rotation.set(0,0,0);dummy.scale.set(.009,.009,.007)
+    dummy.updateMatrix();centers.setMatrixAt(i,dummy.matrix)
+  })
+  for(const batch of [stems,leaves,blush,cream,centers])batch.instanceMatrix.needsUpdate=true
 
   function sack(name:string,at:Vec,tall:number,wide:number,deep:number,slant:number,material:T.Material,seamColor:string){
     const bag=group(room,name,at);k.contact(bag,0,0,wide*2.14,deep*2.15)

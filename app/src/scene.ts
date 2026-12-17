@@ -5,6 +5,7 @@ import { dust, paint, poster, slate, randomSequence } from './textures'
 import { addProps, keys } from './props'
 import { addGamingChair } from './chair'
 import { addLounge } from './lounge'
+import { addWorkNotes } from './scene/workNotes'
 import { addMinibar } from './scene/minibar'
 import { addMediaSetup } from './scene/mediaSetup'
 import { addEditorialWall } from './scene/editorialWall'
@@ -173,31 +174,63 @@ function room(k:Kit) {
   bigPlant.userData.decoration=true
   const bigPlantModel=addPlant(k,bigPlant,'floor','#444149',54)
   const wasteBin=addWasteBin(k,env)
-  const bucket=group(env,'cleaning_bucket',[1.79,-.74,.086])
-  bucket.userData.decoration=true
-  const blueBucket=new T.MeshStandardMaterial({color:'#53777c',roughness:.58})
-  const lining=new T.MeshStandardMaterial({color:'#323f43',roughness:.73})
-  const hardware=new T.MeshStandardMaterial({color:'#909497',roughness:.49,metalness:.55})
-  const bucketProfile=(profile:[number,number][],material:T.Material)=>k.mesh(bucket,
-    new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),36),[0,0,0],material)
-  k.contact(bucket,0,0,.23,.23)
-  bucketProfile([[0,.004],[.069,.004],[.073,.010],[.090,.132],[.096,.144],[.096,.150],[.089,.152]],blueBucket).name='tapered blue cleaning bucket'
-  bucketProfile([[.089,.152],[.087,.142],[.067,.025],[.062,.019],[0,.019]],lining).name='recessed open bucket'
-  const bail=new T.Mesh(new T.TorusGeometry(.093,.0025,7,32,Math.PI),hardware)
-  bail.position.y=.136;bail.rotation.x=.28;bail.name='raised wire bucket handle';bucket.add(bail)
-  for(const x of [-.093,.093])box(bucket,[x,.135,0],[.011,.017,.017],blueBucket,.003)
-
-
-  // Desk (slightly widened 1.94 -> 2.14m so water bottle beside Monster & tablet right fit with breathing room)
+  // Keep one unambiguous receptacle in the cleaning scene. The former blue bucket
+  // was decor, not part of the wipe or litter interactions.
   const desk=group(env,'desk',[0,0,0])
-  const deskMat=new T.MeshStandardMaterial({color:'#362d36',roughness:.52,metalness:.08})
-  box(desk,[0,-.035,-.009],[2.14,.07,.906],deskMat,.009)
-  box(desk,[0,-.019,.444],[2.11,.003,.001],'#77605a')
+  // Quiet stained walnut: long open-pore grain without a repeated printed stripe.
+  const walnut=paint(512,192,c=>{
+    const noise=randomSequence(434)
+    const stain=c.createLinearGradient(0,0,0,192)
+    stain.addColorStop(0,'#514039');stain.addColorStop(.38,'#463732')
+    stain.addColorStop(.77,'#4a3931');stain.addColorStop(1,'#3e322d')
+    c.fillStyle=stain;c.fillRect(0,0,512,192)
+    for(let i=0;i<285;i++){
+      const y=noise()*192,phase=noise()*6.28,amp=.55+noise()*1.95
+      c.strokeStyle=noise()>.61?'#c597742d':noise()>.30?'#1e17185d':'#77533f40'
+      c.lineWidth=.27+noise()*.82
+      c.beginPath()
+      for(let x=0;x<=512;x+=16){
+        const grain=y+Math.sin(x/59+phase)*amp+Math.sin(x/17+phase*.61)*amp*.31
+        if(x===0)c.moveTo(x,grain)
+        else c.lineTo(x,grain)
+      }
+      c.stroke()
+    }
+    for(let i=0;i<360;i++){
+      c.fillStyle=noise()>.36?'#2d21245f':'#bc93794c'
+      c.fillRect(noise()*512,noise()*192,1.5+noise()*3,.3+noise()*.3)
+    }
+  })
+  const walnutPores=paint(128,64,c=>{
+    const noise=randomSequence(508)
+    c.fillStyle='#808080';c.fillRect(0,0,128,64)
+    for(let i=0;i<180;i++){
+      c.fillStyle=noise()>.44?'#a7a7a77f':'#4f4f4f7f'
+      c.fillRect(noise()*128,noise()*64,4+noise()*28,.55)
+    }
+  })
+  walnutPores.colorSpace=T.NoColorSpace
+  walnutPores.wrapS=walnutPores.wrapT=T.RepeatWrapping
+  walnutPores.repeat.set(3,2)
+  const deskMat=new T.MeshStandardMaterial({color:'#b7a7a6',map:walnut,bumpMap:walnutPores,
+    bumpScale:.0007,roughness:.51,metalness:.035})
+  deskMat.addEventListener('dispose',()=>walnutPores.dispose())
+  box(desk,[0,-.035,-.009],[2.14,.07,.906],deskMat,.009).name='stained walnut desktop'
+  box(desk,[0,-.019,.444],[2.11,.003,.001],'#77605a').name='hand-finished front bevel'
   for(const x of [-.95,.95]) box(desk,[x,-.415,0],[.055,.69,.67],black,.006).userData.roomExtent=true
   const mat=group(desk,'mat',[0,.004,0])
-  const padMat=new T.MeshStandardMaterial({color:'#1d2030',roughness:.90,metalness:.02})
-  box(mat,[0,-.002,.063],[1.98,.004,.69],padMat,.002)
-  box(mat,[0,0,.401],[1.96,.0004,.0014],trim)
+  const weave=paint(64,64,c=>{
+    c.fillStyle='#333544';c.fillRect(0,0,64,64)
+    for(let y=0;y<64;y+=2)for(let x=0;x<64;x+=4){
+      c.fillStyle=((y/2+x/4)%2===0)?'#4b4c58':'#262938'
+      c.fillRect(x,y,2.8,1.0)
+    }
+  })
+  weave.wrapS=weave.wrapT=T.RepeatWrapping
+  weave.repeat.set(10,4)
+  const padMat=new T.MeshStandardMaterial({color:'#9799aa',map:weave,roughness:.93,metalness:.01})
+  box(mat,[0,-.002,.053],[1.91,.004,.65],padMat,.002).name='woven charcoal desk mat'
+  box(mat,[0,0,.376],[1.89,.00065,.0012],'#4a4d59').name='stitched outer mat binding'
   const bounce=haze(mat,[.03,.00015,-.08],1.58,.55,'#143bdd',.35,true)
   cord(desk,[[.053,.24,-.28],[.008,.083,-.31],[.24,.008,-.303],[.53,.008,-.36],[.734,.006,-.444],[.84,-.29,-.456]],.003,ink)
   cord(desk,[[-.218,.016,-.151],[-.146,.009,-.173],[-.076,.008,-.226],[-.092,.008,-.44],[-.1,-.13,-.457]],.003,ink)
@@ -217,6 +250,7 @@ function room(k:Kit) {
       tape.castShadow=false
     }
   })
+  addWorkNotes(k,wall)
   const hemi=new T.HemisphereLight('#dfe3ff','#9091c2',1.5)
   root.add(hemi)
   const key=new T.DirectionalLight('#fff0dc',2.25)

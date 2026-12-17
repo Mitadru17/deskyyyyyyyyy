@@ -1,13 +1,16 @@
 import * as T from 'three'
 import { group, type Kit } from '../kit'
-import { paint } from '../textures'
+import { paint, randomSequence } from '../textures'
+import { addPlant } from './plants'
 
+export const BALCONY_STREET_SETBACK=.27
+export const BALCONY_STREET_LEVEL=-1.86
 export const BALCONY_OPENING={left:-1.90,right:-.86,floor:-.74,head:.98} as const
 
 // Shaded apartment verandah: floor-level stone threshold, serviceable deck and steel guard.
 // Reference: SR Homes, Bengaluru (MAP Architects); adapted, not a reconstruction.
 export function addWalkoutBalcony(k:Kit,wall:T.Group){
-  const {box,graphic,cyl,object}=k
+  const {box,graphic,object}=k
   const {left,right,floor,head}=BALCONY_OPENING
   const mid=(left+right)/2, width=right-left
   const balc=group(wall,'balcony_exterior',[mid,.45,-.384])
@@ -21,17 +24,25 @@ export function addWalkoutBalcony(k:Kit,wall:T.Group){
     0,0,depthScale,-near*depthScale,
     0,0,0,1,
   )
-  const balcSky=graphic(balc,[0,.12,-.67],2.70,2.42,paint(384,384,c=>{
+  const balcSky=graphic(balc,[0,-.17,-.72-BALCONY_STREET_SETBACK],3.55,3.40,paint(384,384,c=>{
     const g=c.createLinearGradient(0,0,0,384)
     g.addColorStop(0,'#24355e');g.addColorStop(.62,'#475a82');g.addColorStop(1,'#847892')
     c.fillStyle=g;c.fillRect(0,0,384,384)
   }))
   balcSky.name='balcony_sky'
   balcSky.userData.roomExtent=true
-  const stone=new T.MeshStandardMaterial({color:'#6b6459',roughness:.85})
+  const grain=paint(128,128,c=>{
+    c.fillStyle='#d2c8b8';c.fillRect(0,0,128,128)
+    const rand=randomSequence(283)
+    for(let i=0;i<1450;i++){
+      c.fillStyle=i%3?'rgba(53,48,41,.16)':'rgba(253,240,220,.28)'
+      c.fillRect(rand()*128,rand()*128,.3+rand()*1.2,.3+rand()*1.1)
+    }
+  })
+  const stone=new T.MeshStandardMaterial({color:'#8d8374',map:grain,roughness:.94,envMapIntensity:.24})
   const grout=new T.MeshStandardMaterial({color:'#403c38',roughness:.96})
   const stucco=new T.MeshStandardMaterial({color:'#afa496',roughness:.89})
-  const steel=new T.MeshStandardMaterial({color:'#34383b',roughness:.51,metalness:.36})
+  const steel=new T.MeshStandardMaterial({color:'#34363a',roughness:.68,metalness:.24,envMapIntensity:.28})
   const teak=new T.MeshStandardMaterial({color:'#8b6447',roughness:.74})
   const rimY=floor-.45, topY=head-.45
   const ext=(name:string,x:number,y:number,z:number,w:number,h:number,d:number,mat:T.Material,r=0)=>{
@@ -51,28 +62,28 @@ export function addWalkoutBalcony(k:Kit,wall:T.Group){
 
   const zGuard=-.443, yGuard=rimY+.96
   ext('balcony_guard_top',0,yGuard,zGuard,width+.09,.029,.026,steel,.003)
-  ext('balcony_guard_bottom',0,rimY+.099,zGuard,width+.09,.021,.018,steel,.002)
-  for(let n=0;n<13;n++){
-    const x=-(width+.05)/2+n*(width+.05)/12
-    const end=n===0||n===6||n===12
-    ext('balcony_guard_picket',x,(yGuard+rimY+.09)/2,zGuard,end?.022:.009,.874,end?.018:.009,steel,.001)
-    if(end)ext('balcony_guard_anchor',x,rimY+.021,zGuard,.052,.013,.044,steel,.002)
+  ext('balcony_guard_bottom',0,rimY+.055,zGuard,width+.09,.016,.018,steel,.002)
+  for(let n=0;n<12;n++){
+    const x=-(width+.05)/2+n*(width+.05)/11
+    const end=n===0||n===11
+    ext('balcony_guard_picket',x,(yGuard+rimY+.049)/2,zGuard,end?.021:.008,.914,end?.018:.008,steel,.001)
+    if(end)ext('balcony_guard_anchor',x,rimY+.014,zGuard,.046,.010,.033,steel,.002)
   }
   for(const x of [-(width+.07)/2,(width+.07)/2]){
     ext('balcony_guard_return',x,yGuard,-.126,.022,.025,.634,steel,.002)
     for(const z of [-.35,-.25,-.15,-.05,.05,.15])ext('balcony_guard_side_picket',x,rimY+.465,z,.01,.915,.009,steel)
   }
 
-  // A compact floor planter parked at the far edge, never across the exit.
-  const pot=cyl(balc,[-width/2+.14,rimY+.123,-.337],.083,.23,'#9a6c53',24)
-  pot.name='balcony_floor_planter'
-  pot.userData.roomExtent=true
-  cyl(balc,[-width/2+.14,rimY+.237,-.337],.074,.014,'#38332d',20).userData.roomExtent=true
-  for(let i=0;i<6;i++){
-    const a=i*2.399
-    const leaf=k.oval(balc,[-width/2+.14+Math.sin(a)*.043,rimY+.291+(i%3)*.035,-.337+Math.cos(a)*.029],[.068,.128,.031],i%2?'#647748':'#435737')
-    leaf.rotation.z=Math.sin(a)*.64;leaf.userData.roomExtent=true
-  }
+  // Counter the facade's visual rake locally so the ceramic pot stays round.
+  const planter=group(balc,'balcony_floor_planter',[-width/2+.16,rimY+.010,-.311])
+  const ps=.69
+  planter.matrixAutoUpdate=false
+  planter.matrix.set(ps,0,-rake*ps,planter.position.x,0,ps,0,planter.position.y,
+    0,0,ps/depthScale,planter.position.z,0,0,0,1)
+  k.cyl(planter,[0,.009,0],.115,.018,'#725044',28).name='unglazed drainage saucer'
+  const ceramic=group(planter,'planted ceramic',[0,.017,0])
+  addPlant(k,ceramic,'floor','#957367',119)
+  planter.traverse(obj=>{obj.userData.roomExtent=true})
 
   // Permanent legacy ID keeps the user's accessibility target and state unchanged.
   const ctr=(floor+head)/2

@@ -23,7 +23,10 @@ export function tapKey(code:string,now=performance.now()){
 export function releaseKeys(){presses.clear();announce()}
 export function onKeyMotion(fn:()=>void){callbacks.add(fn);return ()=>{callbacks.delete(fn)}}
 export function grossWpm(characters:number,elapsedMs:number){
-  return Math.round(Math.max(0,characters)*60000/(5*Math.max(1000,elapsedMs)))
+  // One second of measured input prevents meaningless first-keystroke spikes.
+  // Every measured run uses the actual interval, without clipping its score.
+  if(!Number.isFinite(characters)||!Number.isFinite(elapsedMs)||characters<=0||elapsedMs<1000)return 0
+  return Math.round(characters*12000/elapsedMs)
 }
 export function bindKeyboardCaps(root:T.Object3D){
   const bindings:Binding[]=[]

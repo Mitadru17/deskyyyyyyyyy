@@ -196,8 +196,21 @@ function controller(k:Kit,node:T.Group){
   p.flush()
 }
 
-function idleScreen(){
-  return paint(768,432,c=>{
+function drawTv(c:CanvasRenderingContext2D,game:boolean){
+  c.clearRect(0,0,768,432)
+  c.textAlign='left'
+  if(game){
+    const shade=c.createLinearGradient(0,0,768,432)
+    shade.addColorStop(0,'#26333c');shade.addColorStop(1,'#080d15')
+    c.fillStyle=shade;c.fillRect(0,0,768,432)
+    c.strokeStyle='#95b4a8';c.lineWidth=2;c.strokeRect(28,28,712,376)
+    c.fillStyle='#ceea76';c.font='700 18px monospace';c.fillText('HDMI 01 / GAME INPUT',54,71)
+    c.fillStyle='#f1ecdc';c.font='italic 700 62px Georgia';c.fillText('Ready to play.',52,204)
+    c.fillStyle='#becdce';c.font='700 18px monospace';c.fillText('NO GAME LOADED',55,259)
+    c.fillStyle='#ceea76';c.fillRect(55,328,10,10)
+    c.fillStyle='#becdce';c.font='16px monospace';c.fillText('CONSOLE ON',82,338)
+    return
+  }
     const g=c.createLinearGradient(40,0,744,432)
     g.addColorStop(0,'#1d2539');g.addColorStop(.54,'#121824');g.addColorStop(1,'#020913')
     c.fillStyle=g;c.fillRect(0,0,768,432)
@@ -222,7 +235,19 @@ function idleScreen(){
     c.fillStyle='#0f1520';c.fillRect(25,366,718,51)
     c.fillStyle='#eee8da';c.font='700 15px monospace';c.fillText('ARCHIVE DISPLAY',49,398)
     c.fillStyle='#a2b1ca';c.textAlign='right';c.fillText('EDITORIAL STILL',717,398)
-  })
+}
+
+
+function idleScreen(){return paint(768,432,c=>drawTv(c,false))}
+
+export function selectTvInput(screen:T.Object3D,game:boolean){
+  if(!(screen instanceof T.Mesh)||!(screen.material instanceof T.MeshBasicMaterial))return
+  const map=screen.material.map
+  const context=(map?.image as HTMLCanvasElement|undefined)?.getContext('2d')
+  if(!context||!map)return
+  drawTv(context,game)
+  map.needsUpdate=true
+  screen.userData.input=game?'game-ready':'archive-channel'
 }
 
 export function addMediaSetup(k:Kit,parent:T.Object3D){

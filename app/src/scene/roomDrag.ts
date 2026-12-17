@@ -11,8 +11,28 @@ type Footprint={minX:number,maxX:number,minZ:number,maxZ:number}
 type Prop={node:T.Object3D,radius:number,pillow:boolean}
 type Grip={item:Prop,pointer:number,sx:number,sy:number,origin:T.Vector3,offset:T.Vector3,
  target:T.Vector3,dropY:number,dragging:boolean,clearSeat:boolean,trace:T.Vector3[],boxes:Map<string,Footprint>,
- legal:boolean,owned:boolean,rotation:T.Quaternion,flat:T.Quaternion}
-type Settle={grip:Grip,path:T.Vector3[],start:number,back:boolean}
+ legal:boolean,owned:boolean,rotation:T.Quaternion,flat:T.Quaternion,scale:T.Vector3}
+type Contact={height:number;align:number;bulge:number;direction:number}
+type Settle={grip:Grip,path:T.Vector3[],start:number,back:boolean,contact?:Contact}
+
+type DropFrame={slide:number;lift:number;compression:number;rock:number;done:boolean}
+const GRAVITY=9.81, CONTACT_MS=180
+// The room already has swept footprint checks. A closed-form vertical drop
+// plus decaying fabric contact adds weight without installing a world/solver.
+export function sampleBeanbagDrop(ms:number,align:number,height:number,out:DropFrame){
+  const flight=Math.sqrt(2*height/GRAVITY)*1000
+  const time=Math.max(0,ms-align)/1000
+  const impact=T.MathUtils.clamp((ms-align-flight)/CONTACT_MS,0,1)
+  const damping=(1-impact)**3
+  const stiffness=Math.min(.26,Math.sqrt(2*GRAVITY*height)*.19)
+  const slide=align?T.MathUtils.clamp(ms/align,0,1):1
+  out.slide=slide*slide*(3-2*slide)
+  out.lift=Math.max(0,height-GRAVITY*time*time/2)
+  out.compression=impact>0?stiffness*damping*Math.max(0,Math.sin(impact*Math.PI*2.35)):0
+  out.rock=impact>0&&impact<1?.105*damping*Math.sin(impact*Math.PI*3.5):0
+  out.done=impact===1
+  return out
+}
 
 export function clearRoomFloor(point:Pick<T.Vector3,'x'|'z'>,radius:number,obstacles:Iterable<Footprint>){
   const {x,z}=point
@@ -38,7 +58,9 @@ export function mountRoomDrag(root:T.Object3D,camera:T.Camera,canvas:HTMLCanvasE
     return node?[{node,radius,pillow:name===CUSHION}]:[]
   })
   const ray=new T.Raycaster(), cursor=new T.Vector2(), point=new T.Vector3(), sample=new T.Vector3()
-  const box=new T.Box3()
+  const box=new T.Box3(), local=new T.Vector3()
+  const verticalAxis=new T.Vector3(0,1,0), swaying=new T.Quaternion()
+  const drop:DropFrame={slide:0,lift:0,compression:0,rock:0,done:false}
   const marker=new T.Mesh(new T.RingGeometry(.94,1,38),new T.MeshBasicMaterial({
     color:'#e7e49b',side:T.DoubleSide,transparent:true,opacity:.74,depthWrite:false,
   }))
@@ -69,7 +91,8 @@ export function mountRoomDrag(root:T.Object3D,camera:T.Camera,canvas:HTMLCanvasE
     return front&&front.distance<hit.distance-.012?undefined:item
   }
   function pose(item:Prop,world:T.Vector3){
-    item.node.position.copy(item.node.parent?.worldToLocal(world.clone())??world)
+    local.copy(world)
+    item.node.position.copy(item.node.parent?.worldToLocal(local)??local)
   }
   function staticBounds(){
     const boxes=new Map<string,Footprint>()
@@ -88,9 +111,11 @@ export function mountRoomDrag(root:T.Object3D,camera:T.Camera,canvas:HTMLCanvasE
     for(const other of props){
       if(other===g.item||!visible(other.node))continue
       const p=other.node.getWorldPosition(new T.Vector3())
-      const reserved=settling.find(f=>f.grip.item===other)?.path.at(-1)
+      const active=settling.find(f=>f.grip.item===other)
+      const reserved=active?.path.at(-1)
+      const radius=other.radius*(1+(active?.contact?.bulge??0))
       for(const at of reserved?[p,reserved]:[p]){
-        bounds.push({minX:at.x-other.radius,maxX:at.x+other.radius,minZ:at.z-other.radius,maxZ:at.z+other.radius})
+        bounds.push({minX:at.x-radius,maxX:at.x+radius,minZ:at.z-radius,maxZ:at.z+radius})
       }
     }
     return bounds
@@ -138,19 +163,36 @@ export function mountRoomDrag(root:T.Object3D,camera:T.Camera,canvas:HTMLCanvasE
       moving=position.distanceToSquared(held.target)>.000008
     }
     for(let i=settling.length-1;i>=0;i--){
-      const s=settling[i],count=s.path.length-1
-      const t=reduced?1:Math.min(1,Math.max(0,(now-s.start)/(s.back?500:280)))
-      const u=(1-(1-t)**2)*count
-      const segment=Math.min(count-1,Math.floor(u))
-      const position=t===1?s.path[count]:sample.lerpVectors(s.path[segment],s.path[segment+1],u-segment)
-      if(s.grip.item.pillow&&!s.back){
-        const mesh=s.grip.item.node
-        mesh.quaternion.slerpQuaternions(s.grip.rotation,s.grip.flat,1-(1-t)**3)
-        position.y=Math.max(position.y,cushionGround(mesh,mesh.quaternion))
+      const s=settling[i],count=s.path.length-1,end=s.path[count]
+      const mesh=s.grip.item.node
+      let done:boolean
+      if(s.contact&&!reduced){
+        const {align,height,bulge,direction}=s.contact
+        const {slide,lift,compression,rock,done:rested}=sampleBeanbagDrop(now-s.start,align,height,drop)
+        const position=sample.lerpVectors(s.path[0],end,slide)
+        position.y=slide<1?Math.max(end.y,T.MathUtils.lerp(s.path[0].y,end.y+height,slide)):end.y+lift
+        const spread=1+bulge*Math.min(1,compression/.12)
+        mesh.scale.set(s.grip.scale.x*spread,s.grip.scale.y*(1-compression),s.grip.scale.z*spread)
+        mesh.quaternion.copy(s.grip.rotation).multiply(swaying.setFromAxisAngle(verticalAxis,rock*direction))
+        pose(s.grip.item,position)
+        done=rested
+      }else{
+        const t=reduced?1:Math.min(1,Math.max(0,(now-s.start)/(s.back?500:280)))
+        const u=(1-(1-t)**2)*count
+        const segment=Math.min(count-1,Math.floor(u))
+        const position=t===1?end:sample.lerpVectors(s.path[segment],s.path[segment+1],u-segment)
+        if(s.grip.item.pillow&&!s.back){
+          mesh.quaternion.slerpQuaternions(s.grip.rotation,s.grip.flat,1-(1-t)**3)
+          position.y=Math.max(position.y,cushionGround(mesh,mesh.quaternion))
+        }
+        pose(s.grip.item,position)
+        done=t===1
       }
-      pose(s.grip.item,position)
-      if(t===1){
-        if(s.grip.item.pillow&&s.back)s.grip.item.node.userData.floorArranged=s.grip.owned
+      if(done){
+        if(s.contact){
+          mesh.scale.copy(s.grip.scale);mesh.quaternion.copy(s.grip.rotation)
+        }
+        if(s.grip.item.pillow&&s.back)mesh.userData.floorArranged=s.grip.owned
         settling.splice(i,1)
       }
     }
@@ -171,7 +213,17 @@ export function mountRoomDrag(root:T.Object3D,camera:T.Camera,canvas:HTMLCanvasE
     const path=keep
       ?g.clearSeat?[current,current.clone().setY(g.target.y),g.target.clone(),end]:[current,end]
       :[current,...g.trace.slice(1).reverse(),end]
-    settling.push({grip:g,path,back:!keep,start:performance.now()})
+    let contact:Contact|undefined
+    if(keep&&!g.item.pillow&&!reduced){
+      const dx=end.x-current.x,dz=end.z-current.z,dist=Math.hypot(dx,dz)
+      const height=T.MathUtils.clamp(Math.max(current.y-end.y,dist>.012?.052:0),0,.16)
+      const align=Math.min(98,Math.max(dist*1000/2.6,height>current.y-end.y+.007?45:0))
+      // The valid floor endpoint never changes. Flourish only if the same
+      // swept-footprint margin also clears the largest ring of the squash.
+      const bulge=clearRoomFloor(end,g.item.radius*1.043,blockers(g))?.041:0
+      if(height>0)contact={height,align,bulge,direction:Math.sign(Math.abs(dx)>Math.abs(dz)?dx:dz)||1}
+    }
+    settling.push({grip:g,path,back:!keep,start:performance.now(),contact})
     schedule()
   }
   function cushionGround(node:T.Object3D,rotation:T.Quaternion){
@@ -195,7 +247,7 @@ export function mountRoomDrag(root:T.Object3D,camera:T.Camera,canvas:HTMLCanvasE
     held={item,pointer:e.pointerId,sx:e.clientX,sy:e.clientY,origin,
       offset:new T.Vector3(origin.x-point.x,0,origin.z-point.z),target:origin.clone(),
       dropY,dragging:false,clearSeat:item.pillow&&origin.y-FLOOR>.25,trace:[origin],
-      boxes:staticBounds(),legal:false,owned:item.node.userData.floorArranged===true,rotation:item.node.quaternion.clone(),flat}
+      boxes:staticBounds(),legal:false,owned:item.node.userData.floorArranged===true,rotation:item.node.quaternion.clone(),flat,scale:item.node.scale.clone()}
     canvas.setPointerCapture(e.pointerId)
   }
   function move(e:PointerEvent){
@@ -234,8 +286,9 @@ export function mountRoomDrag(root:T.Object3D,camera:T.Camera,canvas:HTMLCanvasE
   return ()=>{
     cancel()
     cancelAnimationFrame(frame)
-    for(const {grip,path,back} of settling){
+    for(const {grip,path,back,contact} of settling){
       pose(grip.item,path.at(-1)!)
+      if(contact){grip.item.node.scale.copy(grip.scale);grip.item.node.quaternion.copy(grip.rotation)}
       if(grip.item.pillow&&!back)grip.item.node.quaternion.copy(grip.flat)
       if(grip.item.pillow&&back)grip.item.node.userData.floorArranged=grip.owned
     }

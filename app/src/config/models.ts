@@ -3,6 +3,9 @@ export interface ModelEntry {
   url: string
   /** Optional named group in desk.root if not a canonical desk.objects entry */
   groupName?: string
+  scale?:number
+  offsetY?:number
+  deferred?:boolean
 }
 
 export const PRODUCTION_MODELS: ModelEntry[] = [
@@ -35,4 +38,6 @@ export const PRODUCTION_MODELS: ModelEntry[] = [
   { id: 'speaker', url: '/models/objects/speaker.glb' },
   { id: 'shelves', url: '/models/objects/shelves.glb' },
   { id: 'floor_lamp', url: '/models/objects/floor_lamp.glb' },
+  { id:'orange_carton', url:'/models/decor/orange-juice-carton.glb', groupName:'juice_carton', scale:.76, offsetY:.001, deferred:true },
+  { id:'side_ceramic_vase', url:'/models/decor/ceramic-vase-02.glb', groupName:'side_ceramic_vase', scale:.466, offsetY:-.00053, deferred:true },
 ]

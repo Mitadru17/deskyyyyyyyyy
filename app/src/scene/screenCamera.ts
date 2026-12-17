@@ -16,10 +16,11 @@ export type ChairMode='prewake'|'waking'|'standing'|'seating'|null
 export function setBalconyView(camera:PerspectiveCamera,w:number,h:number){
   const middle=(BALCONY_OPENING.left+BALCONY_OPENING.right)/2
   camera.aspect=w/h
-  camera.position.set(middle+.09,.38,.10)
-  camera.lookAt(middle-1.02,-.13,-1.88)
+  // Pause just beyond the threshold, where the deck and street below the rail are both readable.
+  camera.position.set(middle-.118,.54,-.74)
+  camera.lookAt(middle-1.19,-.20,-2.33)
   camera.clearViewOffset()
-  camera.fov=w/h<1.1?65:52
+  camera.fov=w/h<1.1?65:53
   camera.updateProjectionMatrix()
   camera.updateMatrixWorld()
 }
@@ -165,7 +166,9 @@ export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,dis
   const head=useRef<ReturnType<typeof createSeatParallax>|null>(null)
   const headTiming=useRef({last:0,projected:0,x:0,y:0,pending:false})
   const headProject=useRef(new Vector3())
-  const intro=useRef<{mode:'standing'|'seating',elapsed:number,last:number,began:number,done:boolean,path:ReturnType<typeof chairCameraPath>,finish:()=>void}|null>(null)
+  const intro=useRef<{mode:'standing'|'seating',elapsed:number,last:number,began:number,done:boolean,
+    path:ReturnType<typeof chairCameraPath>,finish:()=>void,camera:PerspectiveCamera,desk:Desk,width:number,height:number}|null>(null)
+  const finishSeatAction=chairMode==='seating'?seatArrived:undefined
   const wake=useRef<{began:number,started:boolean,active:boolean,path:ReturnType<typeof wakingCameraPath>}|null>(null)
 
   useLayoutEffect(()=>{
@@ -191,18 +194,22 @@ export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,dis
     }
     wake.current=null
     if(chairMode){
-      const current=chairCameraPath(camera,desk,size.width,size.height)
+      const previous=intro.current
+      const {width,height}=size
+      const canReuse=previous?.camera===camera&&previous.desk===desk&&previous.width===width&&previous.height===height
+      // Precise world bounds do not change between the chair cue and the tap.
+      const current=canReuse?previous.path:chairCameraPath(camera,desk,width,height)
       const now=performance.now()
-      const earlier=intro.current?.mode===chairMode?intro.current:null
+      const earlier=previous?.mode===chairMode?previous:null
       const playback={mode:chairMode,elapsed:earlier?.elapsed??0,last:now,began:earlier?.began??now,
-        done:earlier?.done??false,path:current,finish}
+        done:earlier?.done??false,path:current,finish,camera,desk,width,height}
       function finish(){
         if(intro.current!==playback||playback.mode!=='seating'||playback.done)return
         playback.done=true
         // Always apply the identical seated pose before releasing the boot phase.
         playback.path.apply(1)
         invalidate()
-        seatArrived?.()
+        finishSeatAction?.()
       }
       intro.current=playback;path.current=null
       current.apply(chairMode==='seating'?(reduced?1:playback.elapsed/SEATING_MS):0)
@@ -251,7 +258,7 @@ export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,dis
     invalidate()
     let frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(()=>project(current.points))})
     return ()=>cancelAnimationFrame(frame)
-  },[camera,desk,project,size.width,size.height,targetKey,shelves,poster,display,invalidate,cleaning,chairMode,reduced,seatArrived,roomView,balconyView,windowView,roomFocus])
+  },[camera,desk,project,size.width,size.height,targetKey,shelves,poster,display,invalidate,cleaning,chairMode,reduced,finishSeatAction,roomView,balconyView,windowView,roomFocus])
 
   useLayoutEffect(()=>{
     const current=path.current

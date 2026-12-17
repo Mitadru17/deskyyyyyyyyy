@@ -15,6 +15,7 @@ export interface GlbEmissiveBinding {
 export interface LoadedModelsHandle {
   emissives: GlbEmissiveBinding[]
   getSpeakerVolKnob: () => T.Object3D | undefined
+  loadDecorations: () => void
   dispose: () => void
 }
 
@@ -65,7 +66,10 @@ export function loadProductionModels(
   const emissives: GlbEmissiveBinding[] = []
   let speakerVolKnob: T.Object3D | undefined
 
-  for (const entry of PRODUCTION_MODELS) {
+  const queued=PRODUCTION_MODELS.filter(entry=>entry.deferred)
+  let decorationsStarted=false
+  function loadEntries(entries:typeof PRODUCTION_MODELS){
+  for (const entry of entries) {
     const target = entry.groupName
       ? desk.root.getObjectByName(entry.groupName)
       : desk.objects.get(entry.id as Id)
@@ -77,6 +81,8 @@ export function loadProductionModels(
         if (cancelled) return
         const visual = gltf.scene
         visual.name = 'glb_visual_' + entry.id
+        if(entry.scale)visual.scale.multiplyScalar(entry.scale)
+        if(entry.offsetY)visual.position.y+=entry.offsetY
         visual.userData.glbVisual = true
         visual.traverse(node => {
           node.userData.glbVisual = true
@@ -134,8 +140,15 @@ export function loadProductionModels(
     )
   }
 
+  }
+  loadEntries(PRODUCTION_MODELS.filter(entry=>!entry.deferred))
   return {
     emissives,
+    loadDecorations(){
+      if(decorationsStarted||cancelled)return
+      decorationsStarted=true
+      loadEntries(queued)
+    },
     getSpeakerVolKnob: () => speakerVolKnob,
     dispose() {
       cancelled = true

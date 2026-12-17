@@ -1,3 +1,5 @@
+import { BALCONY_STREET_LEVEL, BALCONY_STREET_SETBACK } from './walkoutBalcony'
+import {createBirdMesh} from './windowBird'
 import * as T from 'three'
 import type { Desk } from '../scene'
 import type { DayPhase, WeatherCondition, WeatherSnapshot } from '../env/weatherProvider'
@@ -164,6 +166,7 @@ function vistaSurfaces(){
 function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof vistaSurfaces>) {
   const root = new T.Group()
   root.name = balcony ? 'balcony_depth_layers' : 'window_residential_depth_layers'
+  if(balcony)root.position.z=-BALCONY_STREET_SETBACK
   root.userData.decoration = true
   root.userData.excludeFit = true
   parent.add(root)
@@ -205,7 +208,7 @@ function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof v
     dummy.quaternion.setFromUnitVectors(trunkAxis,branchDir.normalize())
     dummy.updateMatrix();instances[2].push({matrix:dummy.matrix.clone(),color:new T.Color(color)})
   }
-  const ground=balcony ? -1.25 : -.97
+  const ground=balcony ? BALCONY_STREET_LEVEL : -.97
   // Composed by sightline: right shows nearby terraces and a court, left looks
   // along an avenue at a more distant cluster. The gap in the left row is deliberate.
   const houses: [number,number,number,number,number,string,string][] = balcony ? [
@@ -223,6 +226,21 @@ function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof v
     [ .39,-.343,.24,-.107,3,'#c1ccb8','#8d9d88'],[.68,-.332,.28,.006,4,'#dcc8b6','#b68576'],
     [ .99,-.324,.26,-.068,3,'#e6d7bc','#849184'],
   ]
+  if(!balcony){
+    // Pale, distant towers add a skyline behind the right-window terraces without a flat poster.
+    for(const [i,[x,w,roof]] of [[-.06,.112,.19],[.09,.09,.254],[.27,.15,.286],[.49,.104,.236],[.62,.112,.299],[.77,.095,.22],[.96,.123,.262],[1.17,.10,.221]].entries()){
+      const z=-.466-(i%2)*.009, base=-.29
+      const stucco=i%3===0?'#a3acb2':i%3===1?'#b8b7b0':'#a9adad'
+      add(0,stucco,x,(roof+base)*.5,z,w,roof-base,.019)
+      add(0,'#89979e',x,roof-.007,z+.007,w+.007,.010,.011)
+      add(0,'#929c9e',x+w*.26,roof+.012,z,w*.31,.024,.015)
+      for(let f=0;f<6;f++){
+        const y=roof-.042-f*.058
+        add(0,'#9aa7ab',x,y,z+.011,w*.80,.006,.002)
+        for(const side of [-1,1])add((f+i)%9===0?3:0,'#8e9c9f',x+side*w*.22,y+.012,z+.012,w*.27,.014,.002)
+      }
+    }
+  }
   for(const [i,[x,z,w,roof,floors,plaster,accent]] of houses.entries()){
     const close=i>=6, d=close?.049:.034, front=z+d/2
     const wall='#968674', slab=close?'#e4d9c5':'#c9c0b4'
@@ -327,6 +345,7 @@ function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof v
   // Asphalt and a narrow kerb hint at the side lane, without drawing fake
   // traffic at eye level. Balcony street is revealed only on downward sightlines.
   const roadZ=balcony?-.514:-.323
+  if(balcony)add(0,'#5e6460',.02,ground-.013,roadZ+.14,3.55,.014,.63)
   add(0,'#68656b',.09,ground,roadZ,2.18,.009,.185)
   for(const sz of [-1,1]){
     add(0,'#b8a99a',.09,ground+.011,roadZ+sz*.096,2.18,.018,.014)
@@ -361,7 +380,7 @@ function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof v
 // batches for the lot, no per-car downloads, shadow maps or event handlers.
 function createStreetTraffic(parent:T.Group){
   const root=new T.Group()
-  root.name='balcony_avenue_traffic';root.userData.decoration=true;root.userData.excludeFit=true
+  root.name='balcony_avenue_traffic';root.position.z=-BALCONY_STREET_SETBACK;root.userData.decoration=true;root.userData.excludeFit=true
   root.visible=false;parent.add(root)
   const box=new T.BoxGeometry(), temp=new T.Object3D(), tint=new T.Color()
   const bodyMat=new T.MeshBasicMaterial({toneMapped:false})
@@ -397,7 +416,7 @@ function createStreetTraffic(parent:T.Group){
       trimMat.color.set(night?'#b2b4bc':'#f5efe7')
       cars.forEach(({lane,heading,start,speed,shape,color},i)=>{
         const x=-1.14+span*T.MathUtils.euclideanModulo(start+heading*travel*speed/span,1), z=lane
-        const y=-1.25
+        const y=BALCONY_STREET_LEVEL
         set(chassis,3*i,color,x,y+.014,z,.072*shape,.017,.025)
         set(chassis,3*i+1,color,x-heading*.005,y+.025,z,.031*shape,.011,.022)
         set(chassis,3*i+2,color,x+heading*.021,y+.020,z,.024*shape,.008,.023)
@@ -437,40 +456,6 @@ function createRainField(width: number, height: number, count: number, zLocal: n
   lines.userData.roomExtent = true
   lines.visible = false
   return { lines, geo, mat, seeds, width, height, count }
-}
-
-function createBirdMesh() {
-  const root = new T.Group()
-  root.name = 'window_rock_dove'
-  root.userData.decoration = true
-  const slate = new T.MeshStandardMaterial({ color:'#546274', roughness:.84 })
-  const head = new T.MeshStandardMaterial({ color:'#354e5e', roughness:.78 })
-  const ink = new T.MeshStandardMaterial({ color:'#1f2834', roughness:.85 })
-  const feet = new T.MeshStandardMaterial({ color:'#865959', roughness:.85 })
-  const bodyGeo = new T.SphereGeometry(1,12,8)
-  function ellipsoid(material:T.Material, x:number,y:number,z:number, sx:number,sy:number,sz:number) {
-    const mesh = new T.Mesh(bodyGeo,material)
-    mesh.position.set(x,y,z); mesh.scale.set(sx,sy,sz); root.add(mesh); return mesh
-  }
-  ellipsoid(slate,-.004,.017,0,.021,.011,.012)
-  const neck = ellipsoid(head,.011,.025,0,.009,.012,.008); neck.rotation.z=-.48
-  const crown = ellipsoid(head,.018,.034,0,.0075,.007,.0075)
-  ellipsoid(ink,-.024,.015,0,.013,.004,.006).rotation.z=.17
-  const beak=new T.Mesh(new T.ConeGeometry(.0026,.007,8),ink)
-  beak.position.set(.027,.033,0); beak.rotation.z=-Math.PI/2; root.add(beak)
-  for(const side of [-1,1]){
-    ellipsoid(ink,.021,.036,side*.006,.0015,.0015,.0015)
-    ellipsoid(feet,.002,.005,side*.005,.0012,.006,.0013)
-    ellipsoid(feet,.004,.001,side*.005,.004,.001,.0017)
-  }
-  const wings = [-1,1].map(side=>{
-    const pivot = new T.Group(); pivot.position.set(.003,.018,side*.0075); root.add(pivot)
-    const wing = new T.Mesh(bodyGeo,ink)
-    wing.scale.set(.019,.004,.012); wing.position.set(-.006,0,side*.006)
-    pivot.add(wing); return pivot
-  })
-  root.visible=false
-  return {root,crown,wings,dispose(){bodyGeo.dispose();beak.geometry.dispose();for(const mat of [slate,head,ink,feet])mat.dispose()}}
 }
 
 export function createOutdoors(desk: Desk) {
@@ -581,7 +566,8 @@ export function createOutdoors(desk: Desk) {
       const leave = roosting ? 0 : T.MathUtils.smoothstep(cycle,6.7,8.2)
       const flight = Math.max(1-enter,leave)
       winBird.position.set(-.135-(1-enter)*.145+leave*.37,-.389+flight*.090,-.024-flight*.035)
-      winBird.rotation.y = -.28 + (roosting ? 0 : Math.sin(cycle*1.2)*.10)
+      winBird.scale.setScalar(opts.windowFocused?1.39:1.16)
+      winBird.rotation.y = -.38 + (roosting ? 0 : Math.sin(cycle*1.2)*.10)
       bird.crown.rotation.z = roosting ? 0 : Math.sin(cycle*2.1)*.09
       bird.wings.forEach((wing,i)=>{wing.rotation.x=(i===0?-1:1)*flight*(.23+.45*Math.sin(cycle*27))})
     }

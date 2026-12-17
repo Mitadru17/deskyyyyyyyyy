@@ -1,12 +1,12 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import type {Kit} from '../kit'
-import {randomSequence} from '../textures'
+import {paint,randomSequence} from '../textures'
 
 const foliage=new T.MeshStandardMaterial({roughness:.9,metalness:0,vertexColors:true,side:T.DoubleSide,envMapIntensity:.26})
 const stemInk=new T.MeshStandardMaterial({color:'#4c5340',roughness:.92,envMapIntensity:.22})
 const leafColors=['#354e36','#3e5740','#465f45','#50634b'].map(c=>new T.Color(c))
-const petalColors=['#f6b447','#ffd877','#f2934b'].map(c=>new T.Color(c))
+const petalColors=['#d5a061','#e3bd85','#c68c67'].map(c=>new T.Color(c))
 
 function blade(start:T.Vector3,end:T.Vector3,wide:number,color:T.Color,curl:number){
   const axis=end.clone().sub(start), side=new T.Vector3().crossVectors(axis,new T.Vector3(.18,1,.4)).normalize()
@@ -27,11 +27,29 @@ function blade(start:T.Vector3,end:T.Vector3,wide:number,color:T.Color,curl:numb
 }
 
 export function addPlant(k:Kit,pot:T.Group,variant:'flowers'|'floor'|'shelf',tone:string,seed:number){
-  const r=variant==='floor'?.101:variant==='flowers'?.039:.029
-  const h=variant==='floor'?.24:variant==='flowers'?.063:.047
+  const r=variant==='floor'?.101:variant==='flowers'?.035:.029
+  const h=variant==='floor'?.24:variant==='flowers'?.059:.047
   const body=new T.MeshStandardMaterial({color:tone,roughness:.84,envMapIntensity:.29})
+  if(variant==='flowers'){
+    const grain=paint(64,64,c=>{
+      const rand=randomSequence(seed+11)
+      c.fillStyle='#d7bdac';c.fillRect(0,0,64,64)
+      for(let i=0;i<360;i++){
+        c.fillStyle=i%3?'#995e4223':'#edcead42'
+        c.fillRect(rand()*64,rand()*64,.6+rand()*1.5,.6+rand()*1.5)
+      }
+    })
+    grain.wrapS=T.RepeatWrapping;grain.repeat.x=2
+    body.map=grain;body.bumpMap=grain;body.bumpScale=.00065
+  }
   const profile=[[0,0],[.71*r,0],[.77*r,.035*h],[r,.91*h],[1.014*r,.98*h],[.98*r,h],[.88*r,h],[.87*r,.8*h]].map(([x,y])=>new T.Vector2(x,y))
   k.mesh(pot,new T.LatheGeometry(profile,28),[0,0,0],body).name='matte ceramic planter'
+  if(variant==='flowers'){
+    const foot=new T.TorusGeometry(.73*r,.00125,6,36);foot.rotateX(-Math.PI/2)
+    k.mesh(pot,foot,[0,.0015,0],'#8a604f').name='unglazed ceramic foot ring'
+    const rim=new T.TorusGeometry(.968*r,.00155,7,36);rim.rotateX(-Math.PI/2)
+    k.mesh(pot,rim,[0,.947*h,0],body).name='terracotta rounded rolled lip'
+  }
   k.cyl(pot,[0,.86*h,0],.88*r,.015*h,'#292720',24)
   const crown=new T.Group();crown.position.y=.85*h;pot.add(crown)
   const blades:T.BufferGeometry[]=[],stems:T.BufferGeometry[]=[]
@@ -49,16 +67,16 @@ export function addPlant(k:Kit,pot:T.Group,variant:'flowers'|'floor'|'shelf',ton
     stems.push(new T.TubeGeometry(new T.QuadraticBezierCurve3(foot,base.clone().multiplyScalar(.63).add(vec(0,raise*.14,0)),base),6,r*.018,4,false))
     blades.push(blade(base,tip,length*(variant==='floor'?.25:.21),leafColors[i%4],.52+.48*rand()))
   }
-  if(variant==='flowers')for(let i=0;i<5;i++){
-    const a=i*2.4, y=.034+.018*(i%3)
-    const core=vec(Math.cos(a)*.017,y,Math.sin(a)*.015)
+  if(variant==='flowers')for(let i=0;i<6;i++){
+    const a=i*2.4, y=.029+.010*(i%4)
+    const core=vec(Math.cos(a)*(.013+i*.001),y,Math.sin(a)*.014)
     stems.push(new T.TubeGeometry(new T.QuadraticBezierCurve3(vec(0,0,0),core.clone().multiplyScalar(.47),core),7,.00065,4,false))
-    for(let j=0;j<8;j++){
-      const b=j*2*Math.PI/8+a
-      const tip=core.clone().add(vec(Math.cos(b)*.011,.004+Math.sin(b)*.003,Math.sin(b)*.011))
-      blades.push(blade(core,tip,.0038,petalColors[(i+j)%3],.68))
+    for(let j=0;j<7;j++){
+      const b=j*2*Math.PI/7+a, len=(i<2?.0040:.0061)+(j%3)*.0004
+      const tip=core.clone().add(vec(Math.cos(b)*len,.0011+Math.sin(b)*.0015,Math.sin(b)*len))
+      blades.push(blade(core,tip,.00165,petalColors[i%3],.58))
     }
-    k.oval(crown,[core.x,core.y+.001,core.z],[.004,.0028,.004],'#a4562c')
+    k.oval(crown,[core.x,core.y+.0008,core.z],[.0021,.00145,.0021],i<2?'#a98252':'#a27141')
   }
   const merge=(parts:T.BufferGeometry[],material:T.Material)=>{
     const result=mergeGeometries(parts)

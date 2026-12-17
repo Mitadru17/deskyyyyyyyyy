@@ -138,9 +138,8 @@ main[data-lit=false]{background:#05050a}
 .stage:has(canvas[data-dragging-litter]) .waste-cue{color:var(--lime)}
 
 /* Ambient light is enough to find the rocker before the ceiling light is on. */
-.boot.live[data-phase=blink] .stage>div:first-child,
-.boot.live[data-phase=rising] .stage>div:first-child,
-.boot.live[data-phase=room_ready] .stage>div:first-child{filter:brightness(.72) saturate(.86)}
+.boot.live:is([data-phase=blink],[data-phase=rising],[data-phase=room_ready]) canvas{opacity:.72}
+.boot.live:is([data-phase=blink],[data-phase=rising],[data-phase=room_ready]) .stage{background:#05050a}
 .seat-cue{position:absolute;transform:translate(-50%,-50%);pointer-events:none;background:var(--lime);
   color:var(--ink);font:700 12px monospace;text-transform:uppercase;padding:5px 7px;box-shadow:2px 2px var(--ink)}
 .actions .alternate.sit-down{display:block;min-width:112px;min-height:44px}

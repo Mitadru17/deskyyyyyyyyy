@@ -44,22 +44,31 @@ export function addDrape(panel:T.Group,width:number,height:number,folds:number){
     hook.position.set((i/folds-.5)*width,height/2+.006,-.005)
     panel.add(hook);hooks.push(hook)
   }
+  // These depend only on the sewn shape, not on slider progress.
+  const base=new Float32Array(pos.count*6)
+  for(let i=0;i<pos.count;i++){
+    const u=(i%(nx+1))/nx, v=Math.floor(i/(nx+1))/ny
+    const edge=Math.min(u,1-u), seam=Math.max(0,1-edge*30)+.65*Math.max(0,1-Math.abs(v-.967)*40)
+    const phase=u*folds*Math.PI*2+.65*v*Math.sin(u*7)+.19*Math.sin(u*16)
+    const fold=Math.cos(phase)+.27*Math.cos(phase*2+.46)
+    const ph=phase-v*2.1, off=i*6
+    base[off]=(u-.5)*width+.004*(u<.5?-1:1)*Math.pow(1-2*edge,9)*v*v
+    base[off+1]=height*(.5-v)-.005*v*v*(.4+.6*Math.cos(phase))
+    base[off+2]=.007+(.008+.004*v)*fold+.0028*seam
+    base[off+3]=.009*fold
+    base[off+4]=v*v*Math.sin(ph)
+    base[off+5]=v*v*Math.cos(ph)
+  }
   let last=-1
   return (progress:number) => {
     if(progress===last)return
     last=progress
-    const wave=4*progress*(1-progress)
+    const wave=.0065*4*progress*(1-progress), shift=progress*Math.PI*5
+    const waveX=wave*Math.cos(shift), waveY=wave*Math.sin(shift)
     for(let i=0;i<pos.count;i++){
-      const u=(i%(nx+1))/nx, v=Math.floor(i/(nx+1))/ny
-      const edge=Math.min(u,1-u)
-      const seam=Math.max(0,1-edge*30)+.65*Math.max(0,1-Math.abs(v-.967)*40)
-      const phase=u*folds*Math.PI*2+.65*v*Math.sin(u*7)+.19*Math.sin(u*16)
-      const fold=Math.cos(phase)+.27*Math.cos(phase*2+.46)
-      const ripple=.0065*wave*v*v*Math.sin(phase-progress*Math.PI*5-v*2.1)
-      const edgeCurl=.004*(u<.5?-1:1)*Math.pow(1-2*edge,9)*v*v
-      pos.setXYZ(i,(u-.5)*width+edgeCurl,
-        height*(.5-v)-.005*v*v*(.4+.6*Math.cos(phase)),
-        .007+(.008+.009*progress+.004*v)*fold+ripple+.0028*seam)
+      const off=i*6
+      pos.setXYZ(i,base[off],base[off+1],
+        base[off+2]+progress*base[off+3]+waveX*base[off+4]-waveY*base[off+5])
     }
     pos.needsUpdate=true;geo.computeVertexNormals()
     for(let i=0;i<hooks.length;i++)hooks[i].scale.x=1/(panel.scale.x||1)

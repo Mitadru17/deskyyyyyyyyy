@@ -9,8 +9,11 @@ import {useScreenCamera} from './scene/screenCamera'
 import {chairHit} from './scene/chairCamera'
 import type {Focus} from './state/screen'
 import {InspectionPass} from './scene/InspectionPass'
+import {motionDpr,motionSampler} from './scene/motionBudget'
+import {batchRoomFurniture} from './scene/furnitureBatch'
 import { pick, type Projection } from './view'
 import { lighting, type Mood } from './lighting'
+import {createShadowRefresh} from './scene/shadowRefresh'
 import { loadProductionModels, type LoadedModelsHandle } from './scene/glbLoader'
 import { mountClockFace } from './scene/clockFace'
 import {mountWristwatch} from './scene/wristwatch'
@@ -65,7 +68,12 @@ function apertureInView(node:Object3D,camera:Camera){
 }
 
 function Model({screen,roomView,roomFocus=null,focusRoom,balconyView,enterBalcony,windowView,enterWindow,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen,balconyOpen,speakerPlaying,speakerVolume,weather,onVolumeSave,send,reduced,project,choose,sit,hover,fail,clothControl,setClothPicked,roomControl,setRoomSettings}:Props & {clothControl:{current:(()=>void)|null},setClothPicked:(value:boolean)=>void,roomControl:{current:((id:RoomAction)=>void)|null},setRoomSettings:(state:RoomSettings)=>void}) {
-  const [desk]=useState(createScene)
+  const [desk]=useState(()=>{
+    const room=createScene()
+    room.light.key.shadow.autoUpdate=false
+    return room
+  })
+  const [shadowRefresh]=useState(createShadowRefresh)
   const [lights]=useState(()=>lighting(desk))
   const [roomActions]=useState(()=>createRoomInteractions(desk.root))
   const [pickRoomFocus]=useState(()=>createRoomFocusPicker(desk.root))
@@ -74,7 +82,29 @@ function Model({screen,roomView,roomFocus=null,focusRoom,balconyView,enterBalcon
   const watchRef=useRef<ReturnType<typeof mountWristwatch>|null>(null)
   const idleMotion=useRef(false)
   const headPointer=useRef({x:0,y:0})
-  const {gl,scene,camera,size,invalidate}=useThree()
+  const {gl,scene,camera,size,invalidate,setDpr}=useThree()
+  const movingCamera=!reduced&&(state.phase==='rising'||state.phase==='seating')
+  const dprProbe=useRef<ReturnType<typeof motionSampler>|null>(null)
+  const previousPressure=useRef(false)
+  const motionTier=useRef(false)
+  useLayoutEffect(()=>{
+    const device=window.devicePixelRatio
+    motionTier.current=movingCamera&&previousPressure.current
+    setDpr(motionDpr(device,size.width<768,movingCamera,motionTier.current))
+    dprProbe.current=movingCamera?motionSampler(performance.now()):null
+    invalidate()
+  },[movingCamera,size.width,setDpr,invalidate])
+  useFrame(()=>{
+    if(dprProbe.current&&!motionTier.current&&dprProbe.current(performance.now())){
+      motionTier.current=true;previousPressure.current=true
+      setDpr(motionDpr(window.devicePixelRatio,size.width<768,true,true))
+    }
+  },-1)
+  useLayoutEffect(()=>{
+    const batches=batchRoomFurniture(desk)
+    invalidate()
+    return batches.dispose
+  },[desk,invalidate])
   useEffect(()=>{
     const pmrem=new PMREMGenerator(gl)
     const env=pmrem.fromScene(new RoomEnvironment(),0.04)
@@ -88,15 +118,18 @@ function Model({screen,roomView,roomFocus=null,focusRoom,balconyView,enterBalcon
     }
   },[gl,scene,invalidate])
   useEffect(()=>{
-    const shadow=desk.light.key.shadow
-    shadow.autoUpdate=false
-    shadow.needsUpdate=true
+    shadowRefresh.request()
     const watch=mountWristwatch(desk,invalidate)
     watchRef.current=watch
-    const handle=loadProductionModels(desk,()=>{watch.sync();shadow.needsUpdate=true;invalidate()})
+    const handle=loadProductionModels(desk,()=>{watch.sync();shadowRefresh.request();invalidate()})
     glbRef.current=handle
     return ()=>{glbRef.current=null;watchRef.current=null;watch.dispose();handle.dispose()}
-  },[desk,invalidate])
+  },[desk,invalidate,shadowRefresh])
+  useEffect(()=>{
+    if(state.phase!=='explore')return
+    const timer=window.setTimeout(()=>glbRef.current?.loadDecorations(),1700)
+    return ()=>clearTimeout(timer)
+  },[state.phase])
   useEffect(()=>{watchRef.current?.setInspect(screen.story==='watch')},[screen.story])
   useEffect(()=>{
     const desktopTex=mountDesktopTextures(desk,invalidate)
@@ -107,6 +140,7 @@ function Model({screen,roomView,roomFocus=null,focusRoom,balconyView,enterBalcon
     return ()=>clock.dispose()
   },[desk,invalidate])
   const finishSeat=useCallback(()=>send({type:'SEAT_DONE',token:state.token}),[send,state.token])
+  const cleaningPhase=state.phase==='cleaning'
   useScreenCamera(
     desk,
     project,
@@ -114,7 +148,7 @@ function Model({screen,roomView,roomFocus=null,focusRoom,balconyView,enterBalcon
       ?{mode:screen.story&&screen.shelvesOpen?'idle':screen.mode,display:screen.display,shelves:screen.shelvesOpen,poster:screen.posterFocus,arrive:screen.arrive}
       :{mode:'idle',display:null,shelves:false,poster:null,arrive:screen.arrive},
     reduced,
-    state.phase==='cleaning',
+    cleaningPhase,
     state.phase==='seating'?'seating':(state.phase==='seat_ready'||state.phase==='room_ready')?'standing':
       state.phase==='rising'?'waking':state.phase==='loading'||state.phase==='blackout'||state.phase==='blink'?'prewake':null,
     finishSeat,roomView,state.phase==='explore'&&!screen.active?headPointer:undefined,balconyView,windowView,roomFocus,
@@ -125,8 +159,8 @@ function Model({screen,roomView,roomFocus=null,focusRoom,balconyView,enterBalcon
     invalidate()
   },[state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen,balconyOpen,speakerPlaying,speakerVolume,weather,reduced,choose,enterBalcony,enterWindow,invalidate])
   useLayoutEffect(()=>{
-    desk.light.key.shadow.needsUpdate=true
-  },[desk,state,roomLightOn,rightCurtainOpen,balconyOpen,screen.mode,screen.story,screen.utility])
+    shadowRefresh.request()
+  },[shadowRefresh,state.phase,roomLightOn,rightCurtainOpen,balconyOpen,roomView,screen.mode,screen.story,screen.utility])
   useEffect(()=>{
     if(reduced||screen.mode!=='idle'||state.phase!=='explore')return
     const timer=window.setInterval(()=>{
@@ -152,8 +186,9 @@ function Model({screen,roomView,roomFocus=null,focusRoom,balconyView,enterBalcon
     idleMotion.current ||= roomMotion.airMoving
     if(fridgeMoving||roomMotion.moving)invalidate()
     const moving=lights.update(state,reduced,now,glbRef.current?.emissives,scene,m,b,rl,lo,rc,bo,sp,sv,ext.spillColor,ext.spillMult,glbRef.current?.getSpeakerVolKnob(),w)
-    // Do not redraw the static desk shadow map for rain, clocks, camera, or leaf movement.
-    if(moving||state.phase==='cleaning')desk.light.key.shadow.needsUpdate=true
+    // Colors, power fades, and camera motion do not change the key's depth map.
+    const key=desk.light.key
+    key.shadow.needsUpdate=shadowRefresh.take(key.intensity>0,lights.shadowGeometryChanged()||cleaningPhase)
     if(moving)invalidate()
   })
   useEffect(()=>{
@@ -454,7 +489,7 @@ function Model({screen,roomView,roomFocus=null,focusRoom,balconyView,enterBalcon
       window.removeEventListener('blur',cancel)
       window.removeEventListener('keydown',key)
     }
-  },[gl,scene,camera,desk,hover,screen.mode,shelfInteractive,onVolumeSave,send,sit,state.phase,roomView,balconyView,windowView,size.width,size.height,invalidate,reduced,clothControl,setClothPicked,roomActions,roomControl,setRoomSettings,roomFocus,focusRoom,pickRoomFocus])
+  },[gl,scene,camera,desk,hover,screen.mode,shelfInteractive,onVolumeSave,send,sit,cleaningPhase,roomView,balconyView,windowView,size.width,size.height,invalidate,reduced,clothControl,setClothPicked,roomActions,roomControl,setRoomSettings,roomFocus,focusRoom,pickRoomFocus])
   useEffect(()=>()=>{outdoors.dispose();lights.dispose();desk.dispose()},[desk,lights,outdoors])
   const inspection=screen.story??(screen.utility==='water_bottle'?'water_bottle':null)
   return <>

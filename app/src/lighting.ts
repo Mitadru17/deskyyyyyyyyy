@@ -81,7 +81,12 @@ export function lighting(desk:Desk){
     rgb.push({mat:o.material,color:o.material.color.clone()})
   })
   const tracks=new Map<string,{from:number,to:number,value:number,start:number}>()
-  let moving=false
+  const roomSwitches=(['switch_room','switch_laptop','switch_monitors'] as const).map(id=>
+    (desk.root.getObjectByName(id) as T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>|undefined)?.material)
+  const palette=Object.fromEntries(Object.entries(MOODS).map(([id,c])=>[id,{
+    key:new T.Color(c.keyColor),pink:new T.Color(c.pinkAccent),cyan:new T.Color(c.cyanAccent),
+  }])) as Record<Mood,{key:T.Color,pink:T.Color,cyan:T.Color}>
+  let moving=false, curtainsMoving=false, lastRight=NaN, lastBalcony=NaN
   function update(
     s:Boot,
     reduced:boolean,
@@ -124,6 +129,8 @@ export function lighting(desk:Desk){
     const lamp=fade('lamp',s.phase==='explore'&&lampOn,240)
     const rCurt=fade('rightCurtain',s.phase==='explore'?rightCurtainOpen:true,760)
     const bCurt=fade('balcony',s.phase==='explore'?balconyOpen:false,760)
+    curtainsMoving=rCurt!==lastRight||bCurt!==lastBalcony
+    lastRight=rCurt;lastBalcony=bCurt
     // Animate right window curtains smoothly
     rcLeft.position.x=T.MathUtils.lerp(-.12,-.33,rCurt)
     rcLeft.scale.x=T.MathUtils.lerp(1.01,.42,rCurt)
@@ -145,7 +152,7 @@ export function lighting(desk:Desk){
     ceilingLight.spill.intensity=room*3.8
     if(roomRocker)roomRocker.rotation.x=T.MathUtils.lerp(-.095,.095,room)
     key.intensity=room*2.00*kMult
-    key.color.set('#ffe1be').lerp(new T.Color(cfg.keyColor),bank)
+    key.color.set('#ffe1be').lerp(palette[mood].key,bank)
     hemi.intensity=0.27+room*0.67
     lampLight.intensity=lamp*1.36
     shadeMat.emissiveIntensity=0.04+lamp*1.35
@@ -161,7 +168,7 @@ export function lighting(desk:Desk){
     bounce.material.opacity=.30*bank
     green.color.set('#54f2a4').multiplyScalar(lap)
     const rgbLevel=fade('rgb',p.tablet)*(0.25+(bright-0.25)*1.1)
-    const pinkCol=new T.Color(cfg.pinkAccent), cyanCol=new T.Color(cfg.cyanAccent)
+    const {pink:pinkCol,cyan:cyanCol}=palette[mood]
     for(const {mat,color} of rgb)mat.color.copy(color).multiplyScalar(rgbLevel)
     for(const b of glbEmissives){
       if(b.role==='lamp_shade'){
@@ -202,13 +209,12 @@ export function lighting(desk:Desk){
       plane.material.opacity=fade(id,dirty,240)
       node.visible=plane.material.opacity>0
     }
-    for(const [id,value] of Object.entries({switch_room:effectiveRoom,switch_laptop:p.laptop,switch_monitors:p.monitor})){
-      const face=desk.root.getObjectByName(id) as T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>
-      face.material.color.setScalar((value||id==='switch_room') ? .95 : .17)
-    }
+    roomSwitches[0]?.color.setScalar(.95)
+    roomSwitches[1]?.color.setScalar(p.laptop?.95:.17)
+    roomSwitches[2]?.color.setScalar(p.monitor?.95:.17)
     return moving
   }
-  return {update,dispose(){
+  return {update,shadowGeometryChanged:()=>curtainsMoving,dispose(){
     screens[0].glass.material.map=screens[0].slate
     startup.dispose()
   }}

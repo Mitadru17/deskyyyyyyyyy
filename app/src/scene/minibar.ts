@@ -87,12 +87,13 @@ export function addMinibar(k: Kit, parent: T.Object3D) {
     cyl(retail,[0,tall-.008,0],.013,.015,'#b2b5b0',16)
     cyl(retail,[0,.078,0],.0285,.044,'#a8bab9',16)
   }
-  for(const [x,y,z] of [[-.071,.369,.020],[-.102,.369,-.075]]) {
-    const cup=group(goods,'juice_carton',[x,y,z])
-    box(cup,[0,.044,0],[.051,.088,.049],'#c38e58',.004)
-    box(cup,[0,.045,.025],[.049,.038,.003],'#ded0b8',.002)
-    cyl(cup,[.012,.093,-.010],.009,.012,'#e4e0cd',12)
-  }
+  const cup=group(goods,'juice_carton',[-.078,.369,.018])
+  cup.userData.decoration=true
+  for(const part of [
+    box(cup,[0,.070,0],[.054,.140,.054],'#c38e58',.004),
+    box(cup,[0,.061,.027],[.052,.042,.003],'#ded0b8',.002),
+    cyl(cup,[.009,.147,-.010],.009,.013,'#e4e0cd',12),
+  ])part.userData.proxyVisual=true
   const lamp=new T.PointLight('#d5edff',0,.60,2)
   lamp.position.set(-.140,.606,.161);root.add(lamp)
   const diffuser=new T.MeshBasicMaterial({color:'#dbe3df'})

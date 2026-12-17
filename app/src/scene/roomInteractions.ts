@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {minibarHit,toggleMinibar} from './minibar'
 import {mountAirflow} from './airflow'
+import {selectTvInput} from './mediaSetup'
 
 export type RoomAction='fridge'|'pillow'|'tv'|'console'|'ac'
 export type RoomSettings=Record<RoomAction,boolean>
@@ -30,8 +31,11 @@ export function createRoomInteractions(root:T.Object3D){
   function toggle(id:RoomAction){
     state[id]=id==='fridge'?toggleMinibar(root):!state[id]
     if(id==='tv'&&screen)screen.visible=state.tv
-    if(id==='console'&&consoleLed instanceof T.Mesh&&consoleLed.material instanceof T.MeshBasicMaterial)
-      consoleLed.material.color.set(state.console?'#84b4ff':'#35496d')
+    if(id==='console'){
+      if(consoleLed instanceof T.Mesh&&consoleLed.material instanceof T.MeshBasicMaterial)
+        consoleLed.material.color.set(state.console?'#84b4ff':'#35496d')
+      if(screen)selectTvInput(screen,state.console)
+    }
     if(id==='ac'&&light)light.visible=state.ac
     return {...state}
   }
