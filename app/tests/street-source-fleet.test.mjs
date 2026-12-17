@@ -5,7 +5,7 @@ import {createServer} from 'vite'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 
-test('five verified sourced street variants share one lazy atlas and never move their lane anchors',async()=>{
+test('licensed transit remains available and authored road-car finishes attach in one lazy draw resource without changing lane anchors',async()=>{
  const oldSelf=globalThis.self, oldBitmap=globalThis.createImageBitmap
  globalThis.self=globalThis
  globalThis.createImageBitmap=async()=>({width:960,height:640,close(){}})
@@ -35,10 +35,16 @@ test('five verified sourced street variants share one lazy atlas and never move 
    assert.ok(part.geometry.boundingBox.max.x-part.geometry.boundingBox.min.x>part.geometry.boundingBox.max.y)
    assert.ok(Math.abs(part.geometry.boundingBox.min.y)<.00001)
   }
+  const authored=await readFile(new URL('../public/models/objects/sourced-road-cars.glb',import.meta.url))
+  assert.ok(authored.length<900_000)
+  const meta=JSON.parse(authored.subarray(20,20+authored.readUInt32LE(12)))
+  assert.equal(meta.asset.extras.license,'CC-BY-4.0')
+  assert.equal(meta.asset.extras.author,'vinish.dev')
+  const photo=await new GLTFLoader().parseAsync(authored.buffer.slice(authored.byteOffset,authored.byteOffset+authored.byteLength),'')
   let calls=0
   GLTFLoader.prototype.loadAsync=async function(url){
-   assert.equal(url,'/models/objects/bengaluru-street-fleet.glb')
-   calls++;return parsed
+   assert.equal(url,'/models/objects/sourced-road-cars.glb')
+   calls++;return photo
   }
   const {createStreetCar}=await server.ssrLoadModule('/src/scene/streetCarMesh.ts')
   const d=new T.Group(),root=new T.Group();d.add(root)
@@ -58,11 +64,18 @@ test('five verified sourced street variants share one lazy atlas and never move 
   assert(first.geometry.hasAttribute('color'))
   first.geometry.computeBoundingBox()
   const applied=first.geometry.boundingBox.getSize(new T.Vector3())
-  assert.ok(Math.abs(applied.x-.141)<.0002&&Math.abs(applied.y-.061)<.0002,applied.toArray())
+  assert.ok(Math.abs(applied.x-.247)<.0002&&Math.abs(applied.y-.088)<.0002,applied.toArray())
+  assert.ok(Math.abs(first.geometry.boundingBox.min.y)<.0001,'tyres on the authored floor')
+  assert.ok(first.geometry.hasAttribute('normal')&&first.geometry.hasAttribute('_street_finish'))
+  assert.ok(first.userData.authoredRoadCar)
+  const finishes=first.geometry.getAttribute('_street_finish')
+  assert(Array.from({length:finishes.count},(_,i)=>finishes.getZ(i)).some(n=>n>.6),'real headlamp faces carry emissive data')
+  assert(Array.from({length:finishes.count},(_,i)=>finishes.getW(i)).some(n=>n>.8),'glazing and paint retain high clearcoat')
   assert.notEqual(first.geometry,second.geometry,'per-lane geometry lifetime is independent on teardown')
   assert.equal(first.material,second.material)
-  assert.equal(first.material.map,pole.material.map)
-  assert.equal(first.material.color,tint.color,'sourced variants inherit night and day tint')
+  assert.equal(first.material,pole.material)
+  assert(first.material.isMeshPhysicalMaterial)
+  assert(first.material.clearcoat>.6)
   assert.deepEqual(first.position.toArray(),[-4.34,1.23,.43])
   assert.deepEqual(second.position.toArray(),[2.64,1.23,.43])
   assert.equal(first.rotation.y,Math.PI)

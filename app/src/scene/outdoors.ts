@@ -1,12 +1,15 @@
+import {createBalconyPrecinct} from './balconyPrecinct'
 import { BALCONY_STREET_LEVEL, BALCONY_STREET_SETBACK } from './walkoutBalcony'
 import {createBirdMesh} from './windowBird'
+import {createBalconyHorizon} from './balconyHorizon'
+import {addBalconyRaintree} from './balconyRaintree'
 import {preloadStreetFleet} from './streetFleetVisual'
 import {loadBalconyModular} from './balconyModular'
 import {addBalconyDistrict,makeCityGrade} from './balconyDistrict'
 import {createTechCommute} from './techSpine'
 import {createStreetCar} from './streetCarMesh'
+import {createStreetContact,type StreetContactRow} from './streetContact'
 import {streetClock,streetFrame,streetLoop,type TravelDirection} from './streetMotion'
-import {createBengaluruStreetDetails} from './bengaluruStreetDetails'
 import {createBalconyPedestrians} from './balconyPedestrians'
 import * as T from 'three'
 import type { Desk } from '../scene'
@@ -602,7 +605,7 @@ function createStreetTraffic(parent:T.Group,onVisualChanged?:()=>void){
   // Nonuniform headways with explicit between-car slots for the bus and auto.
   // Cars within a lane share its changing flow speed to prevent overtaking.
   const slots:[number,TravelDirection][]=[
-    [-1.58,1],[-.61,-1],[1.48,1],[.69,-1],[-3.55,1],[-2.98,-1],
+    [.75,1],[-.61,-1],[1.48,1],[.69,-1],[-3.55,1],[-2.98,-1],
     [5.17,1],[3.56,-1],[-9.06,1],[-7.52,-1],[-14.44,1],[-14.51,-1],
     [-19.35,1],[-18.41,-1],[7.73,1],[7.62,-1],[-16.92,1],[-16.09,-1],[-11.72,1],[-12.02,-1],
     [-6.12,1],[-9.81,-1],[3.49,1],[-5.22,-1],[5.58,-1],[8.83,-1],
@@ -610,45 +613,56 @@ function createStreetTraffic(parent:T.Group,onVisualChanged?:()=>void){
   ]
   // Preserve the historical random consumption before the weather particle setup.
   const looks=Array.from({length:2+3*3},()=>Math.random())
+  const laneHalf=.095
+  const lengths=[.247,.282,.270,.247,.282] as const
+  const widths=[.120,.120,.127,.120,.120] as const
   const cars=slots.map(([x,heading],i)=>{
-    const lane=BALCONY_ROAD_Z+heading*.066
+    const lane=BALCONY_ROAD_Z-heading*laneHalf
     const shape=.92+looks[(i+3)%looks.length]*.14,variation=looks[(i+8)%looks.length]
     const mesh=createStreetCar(i%5,material,onVisualChanged)
     mesh.scale.set(shape,1,.95+variation*.11)
     mesh.rotation.y=heading>0?0:Math.PI
-    mesh.position.set(x,BALCONY_STREET_LEVEL+.0048,lane)
+    mesh.position.set(x,BALCONY_STREET_LEVEL+.0051,lane)
     root.add(mesh)
-    return {mesh,lane,heading,path:streetLoop(x,heading)}
+    return {mesh,lane,heading,path:streetLoop(x,heading),length:lengths[i%5]*shape,width:widths[i%5]}
   })
-  const bus=streetLoop(2.03,-1),auto=streetLoop(-.04,1)
+  const bus=streetLoop(-2.14,-1),auto=streetLoop(-.53,1)
   const commute=createTechCommute(parent,BALCONY_STREET_LEVEL,BALCONY_ROAD_Z,BALCONY_STREET_SETBACK,onVisualChanged)
+  const contacts=createStreetContact(parent,BALCONY_STREET_LEVEL,BALCONY_STREET_SETBACK,slots.length+2)
+  const surfaces:StreetContactRow[]=[]
   const clock=streetClock(),framing=streetFrame(root)
   return {
     update(now:number,phase:DayPhase,active:boolean,animated:boolean,camera?:T.Camera){
       const dt=clock.advance(now,active&&animated)
       root.visible=active
-      if(!active){commute.update(false,phase,bus.x,auto.x);return}
+      if(!active){commute.update(false,phase,bus.x,auto.x);contacts.update(false,phase,surfaces);return}
       framing.set(camera)
       const seconds=clock.seconds
       const eastDistance=dt*(.374+.056*Math.sin(seconds*.372+.61))
       const westDistance=dt*(.463+.062*Math.sin(seconds*.284+1.71))
-      const height=BALCONY_STREET_LEVEL+.047
+      const height=BALCONY_STREET_LEVEL+.069
       const advance=(path:ReturnType<typeof streetLoop>,distance:number,lane:number,radius:number)=>{
         const visible=(x:number)=>framing.touches(x,height,lane,radius)
         const x=path.advance(distance,(exit,entry)=>!visible(exit)&&!visible(entry))
         return {x,visible:visible(x)}
       }
-      const busPose=advance(bus,westDistance,BALCONY_ROAD_Z-.066,.245)
-      const autoPose=advance(auto,eastDistance,BALCONY_ROAD_Z+.066,.118)
+      const busLane=BALCONY_ROAD_Z+laneHalf, autoLane=BALCONY_ROAD_Z-laneHalf
+      const busPose=advance(bus,westDistance,busLane,.367)
+      const autoPose=advance(auto,eastDistance,autoLane,.135)
+      surfaces.length=0
+      surfaces.push({x:busPose.x,z:busLane,heading:-1,visible:busPose.visible,length:.67,width:.163},
+        {x:autoPose.x,z:autoLane,heading:1,visible:autoPose.visible,length:.181,width:.090})
       commute.update(true,phase,busPose.x,autoPose.x,busPose.visible,autoPose.visible)
       material.color.set(phase==='night'?'#8e9bb3':phase==='dusk'?'#c6ab97':'#f3eee3')
-      cars.forEach(({mesh,lane,heading,path})=>{
-        const pose=advance(path,heading>0?eastDistance:westDistance,lane,.126)
+      cars.forEach(({mesh,lane,heading,path,length,width})=>{
+        const pose=advance(path,heading>0?eastDistance:westDistance,lane,.157)
         mesh.position.x=pose.x
         mesh.visible=pose.visible
+        surfaces.push({x:pose.x,z:lane,heading,visible:pose.visible,length,width})
       })
+      contacts.update(true,phase,surfaces)
     },
-    dispose(){commute.dispose();parent.remove(root);cars.forEach(({mesh})=>mesh.geometry.dispose());material.dispose()},
+    dispose(){contacts.dispose();commute.dispose();parent.remove(root);cars.forEach(({mesh})=>mesh.geometry.dispose());material.dispose()},
   }
 }
 
@@ -701,12 +715,13 @@ export function createOutdoors(desk: Desk,onVisualChanged?:()=>void) {
     balcSky.matrix.copy(inverseBalcony.copy(balc.matrixWorld).invert()).multiply(camera.matrixWorld).multiply(skyTransform)
     balcSky.matrixWorldNeedsUpdate=true
   }
+  const horizon=createBalconyHorizon(balc,onVisualChanged)
   const maps=vistaSurfaces()
   const winVista = createVista(win, false, maps)
   const balcVista = createVista(balc, true, maps, onVisualChanged)
-  const traffic=createStreetTraffic(balc,onVisualChanged)
-  const street=createBengaluruStreetDetails(balc,BALCONY_STREET_LEVEL,BALCONY_STREET_SETBACK)
-  const pedestrians=createBalconyPedestrians(balc,BALCONY_STREET_LEVEL,BALCONY_STREET_SETBACK,{frontage:true})
+  const precinct=createBalconyPrecinct(balc,onVisualChanged)
+  const traffic=createStreetTraffic(precinct.frame,onVisualChanged)
+  const pedestrians=createBalconyPedestrians(precinct.frame,BALCONY_STREET_LEVEL,BALCONY_STREET_SETBACK,{frontage:true})
   const winRain = createRainField(0.46, 0.78, 42, -0.07)
   win.add(winRain.lines)
   const balcRain = createRainField(0.32, 0.74, 28, -0.04)
@@ -720,7 +735,9 @@ export function createOutdoors(desk: Desk,onVisualChanged?:()=>void) {
   let prevNow = 0
   let birdClock = 0, roostClock=0
   const headRest=bird.crown.position.clone()
-  let wasWindowFocused = false, fleetPrefetched=false
+  let wasWindowFocused = false, fleetPrefetched=false, stoneAsked=false, disposed=false
+  let porchStone:T.Texture|undefined
+  let rainTree:ReturnType<typeof addBalconyRaintree>|undefined
 
   function update(
     now: number,
@@ -731,14 +748,32 @@ export function createOutdoors(desk: Desk,onVisualChanged?:()=>void) {
     if(typeof window!=='undefined'&&opts.balconyOpen&&!opts.hidden&&!fleetPrefetched){
       fleetPrefetched=true;preloadStreetFleet()
     }
+    if(typeof document!=='undefined'&&typeof document.createElementNS==='function'&&opts.balconyOpen&&!opts.hidden&&!stoneAsked){
+      stoneAsked=true
+      new T.TextureLoader().load('/scene-art/balcony-sandstone.webp', map=>{
+        if(disposed){map.dispose();return}
+        const deck=balc.getObjectByName('balcony_terrace_deck')
+        if(!(deck instanceof T.Mesh)||!(deck.material instanceof T.MeshStandardMaterial)){map.dispose();return}
+        porchStone=map
+        map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(2.5,1);map.anisotropy=4
+        deck.material.map=map;deck.material.bumpMap=map;deck.material.bumpScale=.0019
+        deck.material.color.set('#c4b3a6');deck.material.roughness=.88;deck.material.needsUpdate=true
+        onVisualChanged?.()
+      },undefined,()=>{})
+    }
     fitBalconySky(balconyActive?opts.balconySkyCamera:undefined)
-    balcVista.setFocused(balconyActive,opts.balconyOpen&&!opts.hidden)
+    horizon.update(opts.balconyOpen&&!opts.hidden,balconyActive?opts.balconySkyCamera:undefined,snap.dayPhase,snap.condition)
+    balcVista.setFocused(false,false)
+    balcVista.setActive(!balconyActive)
+    precinct.update(balconyActive,opts.balconyOpen&&!opts.hidden,snap.dayPhase)
+    if(opts.balconyOpen&&!opts.hidden&&!rainTree)rainTree=addBalconyRaintree(precinct.frame,{onVisualChanged})
+    if(balconyActive)rainTree?.setLight(snap.dayPhase)
+    const rainTreeAnimating=rainTree?.update(now,opts.reduced||opts.hidden||!balconyActive)??false
     // The right window's forced-perspective set stands on a different grade.
     // Its ground cube and sky cannot share the exposed balcony camera: they
     // would mask the real street and leave a floating strip across its view.
     winVista.setActive(!balconyActive)
     winSky.visible=!balconyActive
-    street.update(balconyActive,snap.dayPhase)
     const key = snap.dayPhase + '|' + snap.condition
     if (key !== lastKey) {
       const previous = lastKey
@@ -843,14 +878,14 @@ export function createOutdoors(desk: Desk,onVisualChanged?:()=>void) {
     return {
       spillColor: pal.spillColor,
       spillMult: pal.spillMult,
-      animating: animateWeather && (rainy || (opts.rightOpen && !opts.hidden)),
+      animating: rainTreeAnimating || (animateWeather && (rainy || (opts.rightOpen && !opts.hidden))),
     }
   }
 
   return {
     update,
     dispose() {
-      winVista.dispose(); balcVista.dispose();traffic.dispose();street.dispose();pedestrians.dispose()
+      disposed=true;porchStone?.dispose();rainTree?.dispose();horizon.dispose();winVista.dispose(); balcVista.dispose();traffic.dispose();pedestrians.dispose();precinct.dispose()
       maps.leaf.dispose();maps.plaster.dispose()
       winRain.geo.dispose(); winRain.mat.dispose()
       balcRain.geo.dispose(); balcRain.mat.dispose()

@@ -43,9 +43,10 @@ export function addWalkoutBalcony(k:Kit,wall:T.Group){
   const grout=new T.MeshStandardMaterial({color:'#5d584e',roughness:.92})
   const stucco=new T.MeshStandardMaterial({color:'#a9a296',roughness:.92})
   const steel=new T.MeshStandardMaterial({color:'#34363a',roughness:.68,metalness:.24,envMapIntensity:.28})
-  const guardPaint=new T.MeshStandardMaterial({color:'#323637',roughness:.67,metalness:.28,envMapIntensity:.27})
+  const guardPaint=new T.MeshStandardMaterial({color:'#292d2d',roughness:.55,metalness:.34,envMapIntensity:.38})
   const teak=new T.MeshStandardMaterial({color:'#79614d',roughness:.77})
   const rimY=floor-.45, topY=head-.45
+  const deckSpan=2.41, deckMid=.26, deckLeft=deckMid-deckSpan/2, deckRight=deckMid+deckSpan/2
   const ext=(name:string,x:number,y:number,z:number,w:number,h:number,d:number,mat:T.Material,r=0)=>{
     const mesh=box(balc,[x,y,z],[w,h,d],mat,r); mesh.name=name;mesh.userData.roomExtent=true;return mesh
   }
@@ -55,45 +56,53 @@ export function addWalkoutBalcony(k:Kit,wall:T.Group){
   for(const z of [.197,.205,.213])
     ext('balcony_sill_drain_groove',0,rimY+.018,z,width-.038,.001,.0018,grout)
   ext('balcony_sill_drip_edge',0,rimY-.006,.176,width,.011,.009,steel,.001)
-  ext('balcony_terrace_slab',0,rimY-.049,-.115,width+.094,.087,.706,stucco,.004)
-  ext('balcony_terrace_deck',0,rimY-.002,-.116,width+.037,.017,.670,stone,.002)
-  for(let n=0;n<5;n++)ext('balcony_grout_joint',0,rimY+.007,.165-n*.125,width+.032,.0015,.0018,grout)
+  ext('balcony_terrace_slab',deckMid,rimY-.049,-.115,deckSpan+.065,.087,.706,stucco,.004)
+  ext('balcony_terrace_deck',deckMid,rimY-.002,-.116,deckSpan+.03,.017,.670,stone,.002)
+  for(let n=0;n<5;n++)ext('balcony_grout_joint',deckMid,rimY+.007,.165-n*.125,deckSpan+.024,.0015,.0018,grout)
   for(let row=0;row<5;row++){
     const z=.103-row*.125
-    for(const x of row%2?[-width/3,0,width/3]:[-width/6,width/6])
-      ext('balcony_grout_joint',x,rimY+.007,z,.0018,.0015,.124,grout)
+    for(const u of row%2?[-.82,-.41,0,.41,.82]:[-1.02,-.61,-.20,.20,.61,1.02])
+      ext('balcony_grout_joint',deckMid+u,rimY+.007,z,.0018,.0015,.124,grout)
   }
   // A recessed service drain sits inside the front guard, below eye height.
   ext('balcony_drain_recess',.29,rimY+.007,-.389,.096,.003,.04,grout,.001)
   for(let n=0;n<8;n++)
     ext('balcony_drain_grille_slit',.251+n*.011,rimY+.009,-.389,.003,.001,.035,steel)
-  ext('balcony_under_slab_drip',0,rimY-.087,-.453,width+.063,.004,.011,grout,.001)
+  ext('balcony_under_slab_drip',deckMid,rimY-.087,-.453,deckSpan+.06,.004,.011,grout,.001)
 
   // Short reveals frame a walk-through opening, not a deep vertical surface across the sightline.
   for(const x of [-width/2-.021,width/2+.021])ext('balcony_portal_jamb',x,(rimY+topY)/2,.195,.042,topY-rimY,.105,stucco,.002)
   ext('balcony_lintel',0,topY+.029,.197,width+.083,.052,.108,stucco,.002)
-  ext('balcony_soffit',0,topY+.018,-.113,width+.061,.026,.695,teak,.003)
-  for(let n=0;n<10;n++)ext('balcony_soffit_seam',-width/2+.015+n*(width-.03)/9,topY+.004,-.113,.0018,.002,.69,grout)
+  ext('balcony_soffit',0,topY+.018,.094,width+.061,.026,.292,teak,.003)
+  // A small left overhang is a frame edge, not a ceiling across the city.
+  const awnX=-width/2-.175
+  ext('balcony_soffit_left_return',awnX,topY+.018,.013,.41,.026,.515,teak,.003)
+  for(let n=0;n<7;n++)ext('balcony_soffit_seam',awnX-.18+n*.058,topY+.004,.013,.002,.002,.502,grout)
 
-  const zGuard=-.443, yGuard=rimY+.96
-  ext('balcony_guard_top',0,yGuard,zGuard,width+.09,.022,.021,guardPaint,.002)
-  ext('balcony_guard_bottom',0,rimY+.055,zGuard,width+.09,.014,.016,guardPaint,.002)
-  for(let n=0;n<12;n++){
-    const x=-(width+.05)/2+n*(width+.05)/11
-    const end=n===0||n===11
-    ext('balcony_guard_picket',x,(yGuard+rimY+.049)/2,zGuard,end?.021:.008,.914,end?.018:.007,guardPaint,.001)
+  const zGuard=-.443, yGuard=rimY+1.018
+  ext('balcony_guard_top',deckMid,yGuard,zGuard,deckSpan+.025,.027,.030,guardPaint,.002)
+  ext('balcony_guard_bottom',deckMid,rimY+.055,zGuard,deckSpan+.025,.015,.020,guardPaint,.002)
+  for(let n=0;n<24;n++){
+    const x=deckLeft+n*deckSpan/23
+    const end=n===0||n===23
+    ext('balcony_guard_picket',x,(yGuard+rimY+.049)/2,zGuard,end?.021:.008,.972,end?.018:.007,guardPaint,.001)
     if(end){
       ext('balcony_guard_anchor',x,rimY+.014,zGuard,.046,.010,.033,guardPaint,.002)
       for(const side of [-1,1])ext('balcony_guard_anchor_bolt',x+side*.013,rimY+.020,zGuard,.0045,.003,.0045,steel,.001)
     }
   }
-  for(const x of [-(width+.07)/2,(width+.07)/2]){
+  for(const x of [deckLeft,deckRight]){
     ext('balcony_guard_return',x,yGuard,-.126,.019,.022,.634,guardPaint,.002)
-    for(const z of [-.35,-.25,-.15,-.05,.05,.15])ext('balcony_guard_side_picket',x,rimY+.465,z,.008,.915,.008,guardPaint)
+    for(const z of [-.35,-.25,-.15,-.05,.05,.15])ext('balcony_guard_side_picket',x,rimY+.492,z,.008,.973,.008,guardPaint)
   }
 
   // Counter the facade's visual rake locally so the ceramic pot stays round.
-  const planter=group(balc,'balcony_floor_planter',[-width/2+.52,rimY+.010,-.350])
+  // The planter is supported by a raised sandstone end ledge, as on a deep
+  // apartment balcony. Keep its base physically supported in every view.
+  const potX=-width/2-.12, potZ=-.386, ledgeH=.615
+  ext('balcony_planter_ledge',potX,rimY+ledgeH*.5,potZ,.368,ledgeH,.235,stucco,.008)
+  ext('balcony_planter_ledge_top',potX,rimY+ledgeH+.012,potZ,.392,.026,.255,stone,.006)
+  const planter=group(balc,'balcony_floor_planter',[potX,rimY+ledgeH+.026,potZ])
   const ps=.69
   planter.matrixAutoUpdate=false
   planter.matrix.set(ps,0,-rake*ps,planter.position.x,0,ps,0,planter.position.y,

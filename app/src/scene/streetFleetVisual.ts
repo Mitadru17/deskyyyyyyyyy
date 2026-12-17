@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {preloadAuthoredRoadCars} from './carPaintVisual'
 
 export const streetFleetUrl='/models/objects/bengaluru-street-fleet.glb'
 export type StreetFleetKey='hatch'|'sedan'|'crossover'|'bus'|'rickshaw'
@@ -49,7 +50,7 @@ function fleetGeometry(){
   return incoming
 }
 
-export function preloadStreetFleet(){void fleetGeometry().catch(()=>{})}
+export function preloadStreetFleet(){preloadAuthoredRoadCars();void fleetGeometry().catch(()=>{})}
 
 // A real scene mesh remains in its lane the entire time. The authored
 // geometry is a no-network fallback; passing the first visible render gate

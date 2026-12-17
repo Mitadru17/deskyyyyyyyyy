@@ -14,23 +14,32 @@ import {advanceSeating,chairCameraPath,SEAT_DEADLINE_MS,wakingCameraPath,WAKE_MS
 export type ChairMode='prewake'|'waking'|'standing'|'seating'|null
 
 export function setBalconyView(camera:PerspectiveCamera,w:number,h:number){
-  const middle=(BALCONY_OPENING.left+BALCONY_OPENING.right)/2
-  camera.aspect=w/h
-  // Keep verticals square and close to the open threshold. A modest
-  // optical shift shows the edge of the floor without tipping the horizon.
-  const tall=MathUtils.clamp((.86-w/h)/.40,0,1)
-  const x=middle-.13-tall*.23
-  camera.position.set(x,BALCONY_OPENING.floor+1.50,-.39-.055*tall)
+  // Hold the same architectural vanishing point on both screen shapes.
+  // The horizontal rail is the foreground, not the centre of the shot.
+  const aspect=w/h
+  const narrow=MathUtils.clamp((1.35-aspect)/.65,0,1)
+  camera.aspect=aspect
+  camera.position.set(-1.61-narrow*.28,BALCONY_OPENING.floor+1.37,-.49-narrow*.13)
   camera.up.set(0,1,0)
-  camera.lookAt(x,camera.position.y,-3.02)
-  camera.fov=(w/h<1.15?80:79)+10*tall
-  camera.setViewOffset(w,h,-w*.018*tall,h*(.315+.031*tall),w,h)
+  camera.rotation.set(0,.155+narrow*.175,0)
+  camera.fov=58+narrow*27
+  camera.setViewOffset(w,h,-w*.103*narrow,h*(.055+narrow*.02),w,h)
   camera.updateProjectionMatrix()
-  camera.updateMatrixWorld()
+  camera.updateMatrixWorld(true)
 }
 
-export function balconyZoomProgress(elapsed:number,reduced:boolean){
-  return reduced?1:MathUtils.smootherstep(elapsed,0,520)
+export const BALCONY_ZOOM_MS=980
+
+export function balconyZoomProgress(elapsed:number,reduced:boolean,duration=BALCONY_ZOOM_MS){
+  return reduced?1:MathUtils.smootherstep(elapsed,0,duration)
+}
+type ZoomClock={elapsed:number,last:number|null,duration:number}
+export function advanceBalconyZoom(clock:ZoomClock,now:number,reduced:boolean){
+  // Compiling shaders and reallocating a portrait canvas can block the first
+  // draw. Start at that draw and bound stalls so they don't skip the zoom.
+  if(clock.last!==null)clock.elapsed=Math.min(clock.duration,clock.elapsed+MathUtils.clamp(now-clock.last,0,95))
+  clock.last=now
+  return balconyZoomProgress(clock.elapsed,reduced,clock.duration)
 }
 
 export function setWindowView(camera:PerspectiveCamera,w:number,h:number,windowNode:Object3D){
@@ -169,7 +178,7 @@ export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,dis
   const path=useRef<ReturnType<typeof cameraPath>|ReturnType<typeof shelvesCameraPath>|ReturnType<typeof posterCameraPath>|null>(null)
   const prevKey=useRef<string>(targetKey)
   const travel=useRef({progress:0,time:0,running:false})
-  const tour=useRef<{from:PerspectiveCamera,to:PerspectiveCamera,start:number,balcony?:boolean}|null>(null)
+  const tour=useRef<{from:PerspectiveCamera,to:PerspectiveCamera,start:number,balcony?:ZoomClock}|null>(null)
   const toured=useRef(false)
   const head=useRef<ReturnType<typeof createSeatParallax>|null>(null)
   const headTiming=useRef({last:0,projected:0,x:0,y:0,pending:false})
@@ -243,8 +252,10 @@ export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,dis
         to.lookAt(aim);to.updateProjectionMatrix();to.updateMatrixWorld()
       }
       else if(!roomFocus||!setRoomFocus(to,desk.root,roomFocus,size.width,size.height))setRoomOverview(to,size.width,size.height)
+      const active=tour.current?.balcony
+      const duration=active?Math.max(240,active.duration-active.elapsed):BALCONY_ZOOM_MS
       tour.current={from,to,start:performance.now(),
-        balcony:balconyView}
+        balcony:balconyView?{elapsed:0,last:null,duration}:undefined}
       toured.current=true
       desk.roomNodes.gamingChair.visible=!clothView
       invalidate()
@@ -305,13 +316,19 @@ export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,dis
     }
     const room=tour.current
     if(room&&camera instanceof PerspectiveCamera){
-      const dt=performance.now()-room.start
-      const t=room.balcony?balconyZoomProgress(dt,reduced):reduced?1:MathUtils.smootherstep(dt,0,640)
+      const now=performance.now()
+      const t=room.balcony?advanceBalconyZoom(room.balcony,now,reduced):reduced?1:MathUtils.smootherstep(now-room.start,0,640)
       const a=room.from.view,b=room.to.view
       camera.position.lerpVectors(room.from.position,room.to.position,t)
       camera.quaternion.slerpQuaternions(room.from.quaternion,room.to.quaternion,t)
       camera.fov=MathUtils.lerp(room.from.fov,room.to.fov,t)
-      camera.setViewOffset(size.width,size.height,MathUtils.lerp(a?.offsetX??0,b?.offsetX??0,t),MathUtils.lerp(a?.offsetY??0,b?.offsetY??0,t),size.width,size.height)
+      if(room.balcony){
+        const x=MathUtils.lerp(a?.enabled?a.offsetX/a.fullWidth:0,b?.enabled?b.offsetX/b.fullWidth:0,t)
+        const y=MathUtils.lerp(a?.enabled?a.offsetY/a.fullHeight:0,b?.enabled?b.offsetY/b.fullHeight:0,t)
+        camera.setViewOffset(size.width,size.height,x*size.width,y*size.height,size.width,size.height)
+      }else{
+        camera.setViewOffset(size.width,size.height,MathUtils.lerp(a?.offsetX??0,b?.offsetX??0,t),MathUtils.lerp(a?.offsetY??0,b?.offsetY??0,t),size.width,size.height)
+      }
       camera.updateMatrixWorld()
       const rear=desk.root.getObjectByName('interior rear wall')
       if(rear)rear.visible=camera.position.z<4.57

@@ -1,0 +1,7 @@
+Bengaluru precinct
+=================
+market-row-lod.glb — Mint Modeler, Indian Market Shop Row,
+https://mint.gg/free-3d-models/indian-market-shop-row
+Licensed CC0 1.0. Locally decimated to 3,530 triangles in Blender and re-exported with a 384 x 384 base color; original mesh UVs kept.
+
+The asphalt, pavers and plaster are original seamless weathering textures for Room Archive. The authored buildings are a fictional mixed use precinct informed by MAP Architects' SR Homes and Strata Koramangala; not a copy of those buildings or a map.

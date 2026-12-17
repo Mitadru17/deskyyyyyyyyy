@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
-import {attachStreetFleetVisual} from './streetFleetVisual'
+import {attachAuthoredRoadCar} from './carPaintVisual'
 
 type Coord=[number,number,number]
 type Stamp={g:T.BufferGeometry; hue:string; sweep?:number}
@@ -145,7 +145,7 @@ export function createStreetCar(index:number,mat:T.MeshBasicMaterial,invalidate?
   block(p,'#555c60',s.rear-.0005,.010,0,.002,.0032,.024)
   const geo=combine(p),mesh=new T.Mesh(geo,mat)
   mesh.name=s.kind;mesh.userData.decoration=true;mesh.userData.excludeFit=true
-  attachStreetFleetVisual(mesh,sourceKeys[index%sourceKeys.length],invalidate)
+  attachAuthoredRoadCar(mesh,sourceKeys[index%sourceKeys.length],invalidate)
   return mesh
 }
 function pin(side:number,z:number){return side*z}

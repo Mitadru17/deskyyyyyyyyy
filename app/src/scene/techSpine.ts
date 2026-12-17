@@ -215,8 +215,12 @@ export function createTechCommute(parent:T.Group,ground:number,avenue:number,set
       root.visible=active
       if(!active)return
       bus.visible=busVisible;auto.visible=autoVisible
-      bus.position.set(busX,ground+.0052,avenue-.066)
-      auto.position.set(autoX,ground+.0052,avenue+.066)
+      bus.position.set(busX,ground+.0051,avenue+.095)
+      auto.position.set(autoX,ground+.0051,avenue-.095)
+      // Vehicle bodies and adult pedestrians now share the avenue’s
+      // 7.5 m scale. Wheels still sit on the same asphalt plane.
+      bus.scale.set(1.599,1.353,1.335)
+      auto.scale.set(1.460,1.306,1.420)
       bus.rotation.y=Math.PI
       auto.rotation.y=0
       bus.material.color.set(phase==='night'?'#8ca1ba':phase==='dusk'?'#cebfb4':'#e3ece2')
