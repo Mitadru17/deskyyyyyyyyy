@@ -16,13 +16,39 @@ export type ChairMode='prewake'|'waking'|'standing'|'seating'|null
 export function setBalconyView(camera:PerspectiveCamera,w:number,h:number){
   const middle=(BALCONY_OPENING.left+BALCONY_OPENING.right)/2
   camera.aspect=w/h
-  // An eye-height pause, with the rail below the city rather than bisecting it.
-  camera.position.set(middle-.18,.72,-.83)
-  camera.lookAt(middle-1.38,.11,-2.68)
+  // Stand just inside the rear tile at the slider. An oblique view along
+  // the guard keeps the far corner of the real terrace in the frame.
+  camera.position.set(middle+.19,BALCONY_OPENING.floor+1.59,-.55)
+  const portraitFraming=MathUtils.clamp((.82-w/h)/.36,0,1)
+  camera.lookAt(middle-1.03-.25*portraitFraming,.21,-2.75)
   camera.clearViewOffset()
-  camera.fov=w/h<1.1?65:61
+  camera.fov=w/h<1.15?74:69
   camera.updateProjectionMatrix()
   camera.updateMatrixWorld()
+}
+
+export function balconyWalkDuration(from:Vector3){
+  // The standing overview starts farther back than the seated eye.
+  return Math.min(4600,1650+Math.max(0,from.z-1.05)*480)
+}
+export function balconyWalkPath(from:Vector3,to:Vector3){
+  const middle=(BALCONY_OPENING.left+BALCONY_OPENING.right)/2
+  const sill=new Vector3(middle+.17,to.y,-.34)
+  // Step clear of the desk before turning through the doorway; first rise
+  // vertically if the camera started at chair height.
+  const stand=from.clone();stand.y=to.y
+  const aisle=new Vector3(middle+.20,to.y,Math.max(.62,Math.min(1.05,from.z)))
+  const waypoints=[from,stand,aisle,sill,to]
+  const marks=from.z>2.2?[0,.06,.76,.92,1]:[0,.16,.59,.85,1]
+  return (out:Vector3,t:number)=>{
+    if(t>=1)return out.copy(to)
+    let i=0
+    while(t>marks[i+1])i++
+    const q=MathUtils.smoothstep(t,marks[i],marks[i+1])
+    out.lerpVectors(waypoints[i],waypoints[i+1],q)
+    if(i>0)out.y+=.008*Math.sin(t*9*Math.PI)*Math.sin(q*Math.PI)
+    return out
+  }
 }
 
 export function setWindowView(camera:PerspectiveCamera,w:number,h:number,windowNode:Object3D){
@@ -161,7 +187,7 @@ export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,dis
   const path=useRef<ReturnType<typeof cameraPath>|ReturnType<typeof shelvesCameraPath>|ReturnType<typeof posterCameraPath>|null>(null)
   const prevKey=useRef<string>(targetKey)
   const travel=useRef({progress:0,time:0,running:false})
-  const tour=useRef<{from:PerspectiveCamera,to:PerspectiveCamera,start:number}|null>(null)
+  const tour=useRef<{from:PerspectiveCamera,to:PerspectiveCamera,start:number,walk?:ReturnType<typeof balconyWalkPath>}|null>(null)
   const toured=useRef(false)
   const head=useRef<ReturnType<typeof createSeatParallax>|null>(null)
   const headTiming=useRef({last:0,projected:0,x:0,y:0,pending:false})
@@ -235,7 +261,8 @@ export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,dis
         to.lookAt(aim);to.updateProjectionMatrix();to.updateMatrixWorld()
       }
       else if(!roomFocus||!setRoomFocus(to,desk.root,roomFocus,size.width,size.height))setRoomOverview(to,size.width,size.height)
-      tour.current={from,to,start:performance.now()}
+      tour.current={from,to,start:performance.now(),
+        walk:balconyView&&from.position.z>-.48?balconyWalkPath(from.position,to.position):undefined}
       toured.current=true
       desk.roomNodes.gamingChair.visible=!clothView
       invalidate()
@@ -296,9 +323,13 @@ export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,dis
     }
     const room=tour.current
     if(room&&camera instanceof PerspectiveCamera){
-      const t=reduced?1:MathUtils.smootherstep(performance.now()-room.start,0,640)
+      const dt=performance.now()-room.start
+      const duration=room.walk?balconyWalkDuration(room.from.position):640
+      const motionT=room.walk?Math.min(1,dt/duration):null
+      const t=reduced?1:MathUtils.smootherstep(dt,0,duration)
       const a=room.from.view,b=room.to.view
-      camera.position.lerpVectors(room.from.position,room.to.position,t)
+      if(room.walk&&motionT!==null)room.walk(camera.position,reduced?1:motionT)
+      else camera.position.lerpVectors(room.from.position,room.to.position,t)
       camera.quaternion.slerpQuaternions(room.from.quaternion,room.to.quaternion,t)
       camera.fov=MathUtils.lerp(room.from.fov,room.to.fov,t)
       camera.setViewOffset(size.width,size.height,MathUtils.lerp(a?.offsetX??0,b?.offsetX??0,t),MathUtils.lerp(a?.offsetY??0,b?.offsetY??0,t),size.width,size.height)

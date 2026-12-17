@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {addTechSpine,reservesCampus} from './techSpine'
+import {addBalconyFrontage} from './balconyFrontage'
 
 // Architectural studies, not a geospatial reconstruction. Jayanagar avenue
 // canopy and setbacks: TERI urban heat study, pp. 47–48. Pavement, planting
@@ -138,6 +139,7 @@ export function addBalconyDistrict(
   }
 
   addTechSpine(add,ground)
+  addBalconyFrontage(add,ground,avenue)
 
   // Foreground houses on this side of the traffic lane only at the edges.
   // Slight screening at either end keeps the view open along the main street.

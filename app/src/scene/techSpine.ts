@@ -122,8 +122,13 @@ function block(parts:Part[],col:string,x:number,y:number,z:number,w:number,h:num
   parts.push([new T.BoxGeometry(w,h,d).translate(x,y,z),col])
 }
 function wheel(parts:Part[],x:number,z:number,r:number){
-  parts.push([new T.CylinderGeometry(r,r,.009,10).rotateX(Math.PI/2).translate(x,r,z),'#2d3034'])
-  parts.push([new T.CylinderGeometry(r*.48,r*.48,.010,8).rotateX(Math.PI/2).translate(x,r,z),'#abb0ac'])
+  const ring=(q:number,thick:number,hue:string)=>parts.push([new T.CylinderGeometry(r*q,r*q,thick,18).rotateX(Math.PI/2).translate(x,r,z),hue])
+  ring(1,.009,'#24272c');ring(.78,.0098,'#606766')
+  ring(.58,.0104,'#39454b');ring(.30,.0112,'#bbc3bd')
+  for(let i=0;i<5;i++){
+    const a=i*Math.PI*2/5,x0=x+Math.cos(a)*r*.46,y0=r+Math.sin(a)*r*.46
+    for(const side of z===0?[-1,1]:[Math.sign(z)])block(parts,'#939d97',x0,y0,z+side*.0059,r*.14,r*.14,.0015)
+  }
 }
 function cabin(parts:Part[],outline:[number,number][],width:number,color:string,bevel:number){
   const shape=new T.Shape()
@@ -152,13 +157,25 @@ export function createTechCommute(parent:T.Group,ground:number,avenue:number,set
       if(j===4)block(busParts,'#a9b3b3',x+.017,.049,side*.041,.003,.067,.0019)
     }
     for(const x of [-.102,.099])wheel(busParts,x,side*.034,.0175)
-    block(busParts,'#293b47',.139,.060,side*.046,.014,.010,.009)
-    block(busParts,'#f5e2aa',.1645,.037,side*.024,.0045,.007,.017)
-    block(busParts,'#b35340',-.163,.039,side*.028,.004,.009,.012)
+    block(busParts,'#293b47',.139,.061,side*.046,.014,.011,.009)
+    block(busParts,'#97aca9',.137,.061,side*.051,.010,.008,.0014)
+    block(busParts,'#f5e2aa',.1668,.036,side*.024,.0045,.006,.016)
+    block(busParts,'#d9ecf3',.1676,.0387,side*.024,.0045,.0024,.013)
+    block(busParts,'#ae5140',-.165,.043,side*.029,.004,.012,.011)
+    block(busParts,'#dc6b47',-.167,.044,side*.029,.0028,.007,.008)
+    block(busParts,'#223941',.106,.055,side*.039,.041,.057,.0026)
+    block(busParts,'#708d95',.107,.068,side*.041,.030,.022,.0019)
+    block(busParts,'#60727a',.115,.041,side*.041,.003,.036,.0021)
+    block(busParts,'#31505e',-.020,.019,side*.037,.098,.004,.003)
+    block(busParts,'#476577',-.149,.024,side*.018,.019,.006,.002)
   }
   block(busParts,'#273f50',.164,.063,0,.005,.032,.060)
   block(busParts,'#ccb77a',.165,.081,0,.0036,.005,.041)
-  block(busParts,'#aac7d0',-.040,.096,0,.134,.007,.054)
+  cabin(busParts,[[-.120,.092],[.051,.092],[.058,.100],[-.123,.100]],.050,'#b6cbd0',.0018)
+  block(busParts,'#769daa',.151,.054,0,.027,.0017,.057)
+  block(busParts,'#94a2a1',.167,.024,0,.0035,.0052,.053)
+  block(busParts,'#e3d5b0',.169,.0238,0,.0011,.0038,.020)
+  for(let i=0;i<3;i++)block(busParts,'#566667',-.144,.1014,(i-1)*.013,.017,.0018,.0045)
 
   cabin(autoParts,[[-.052,.015],[.038,.015],[.060,.029],[.056,.041],[-.047,.039]],.044,'#428052',.004)
   cabin(autoParts,[[-.051,.042],[-.050,.066],[-.037,.076],[.011,.078],[.023,.069],[.026,.057],[-.019,.055],[-.033,.045]],
@@ -168,12 +185,20 @@ export function createTechCommute(parent:T.Group,ground:number,avenue:number,set
     wheel(autoParts,-.033,side*.022,.011)
     block(autoParts,'#303735',-.021,.047,side*.019,.025,.011,.008)
     block(autoParts,'#ba9b53',.017,.050,side*.020,.004,.040,.003)
-    block(autoParts,'#5e9b6d',-.038,.030,side*.023,.030,.018,.004)
-    block(autoParts,'#c6603e',-.054,.026,side*.014,.003,.005,.010)
+    block(autoParts,'#426c52',-.037,.030,side*.024,.027,.018,.004)
+    block(autoParts,'#7d9b6e',-.031,.041,side*.023,.031,.003,.0035)
+    block(autoParts,'#d88645',-.053,.035,side*.014,.003,.005,.010)
+    block(autoParts,'#883b33',-.055,.027,side*.014,.003,.005,.010)
+    block(autoParts,'#6d7769',-.017,.024,side*.023,.026,.004,.003)
+    block(autoParts,'#948759',.034,.056,side*.020,.019,.003,.002)
   }
   wheel(autoParts,.044,0,.0115)
   block(autoParts,'#f4d795',.059,.037,0,.005,.009,.014)
   block(autoParts,'#b4a381',.061,.022,0,.004,.005,.015)
+  block(autoParts,'#e6cc86',.051,.043,0,.008,.003,.026)
+  block(autoParts,'#637b76',.039,.046,0,.004,.018,.028)
+  block(autoParts,'#303d3b',.061,.025,0,.003,.004,.010)
+  block(autoParts,'#e6d18d',-.055,.031,0,.002,.005,.013)
 
   const root=new T.Group()
   root.name='balcony_bengaluru_commute'

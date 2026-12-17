@@ -17,13 +17,13 @@ test('brown land instead of exposed sky at the lower portals, clear flowerpot an
     d.mode('studio');r.shapeLeft(1)
     r.rcLeft.position.x=-.33;r.rcRight.position.x=.29;r.rcLeft.scale.x=r.rcRight.scale.x=.42
     r.shapeRightLeft(1);r.shapeRightRight(1)
-    const opts={reduced:true,rightOpen:true,balconyOpen:true,balconyFocus:true,windowFocused:true,hidden:false}
+    const opts={reduced:true,rightOpen:true,balconyOpen:true,balconyFocus:false,windowFocused:true,hidden:false}
     effect.update(1000,{dayPhase:'day',condition:'clear'},opts)
     d.root.updateMatrixWorld(true)
     const counts=[]
     const ray=new T.Raycaster(), clear=(object)=>{
       for(let o=object;o;o=o.parent)if(!o.visible)return false
-      return !(object.material?.transparent&&object.material.opacity<.98)
+      return object.name==='balcony_city_continuous_grade'||!(object.material?.transparent&&object.material.opacity<.98)
     }
     for(const width of [1440,390]){
       for(const balcony of [true,false]){
@@ -31,11 +31,13 @@ test('brown land instead of exposed sky at the lower portals, clear flowerpot an
         const camera=new T.PerspectiveCamera(45,width/h,.025,10)
         if(balcony)setBalconyView(camera,width,h)
         else setWindowView(camera,width,h,r.win)
+        effect.update(1000,{dayPhase:'day',condition:'clear'},{...opts,balconyFocus:balcony,windowFocused:!balcony,balconySkyCamera:balcony?camera:undefined})
+        d.root.updateMatrixWorld(true)
         let outside=0, sky=0, covered=0
         for(const x of [-.52,-.38,-.24,-.10,.04,.18,.32,.46,.58]){
           for(const y of [-.82,-.68,-.54,-.40,-.26]){
             ray.setFromCamera(new T.Vector2(x,y),camera)
-            const obj=ray.intersectObject(d.root,true).find(hit=>clear(hit.object))?.object
+            const obj=ray.intersectObject(d.root,true).find(hit=>clear(hit.object)&&hit.object!==r.winSky&&hit.object!==r.balcSky)?.object
             if(obj===r.winSky||obj===r.balcSky||!obj){sky++;continue}
             if(obj.parent?.name?.endsWith('depth_layers')||obj.parent?.name==='balcony_avenue_traffic')outside++
             else covered++

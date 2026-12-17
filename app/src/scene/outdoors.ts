@@ -2,7 +2,9 @@ import { BALCONY_STREET_LEVEL, BALCONY_STREET_SETBACK } from './walkoutBalcony'
 import {createBirdMesh} from './windowBird'
 import {addBalconyDistrict,makeCityGrade} from './balconyDistrict'
 import {createTechCommute} from './techSpine'
+import {createStreetCar} from './streetCarMesh'
 import {createBengaluruStreetDetails} from './bengaluruStreetDetails'
+import {createBalconyPedestrians} from './balconyPedestrians'
 import * as T from 'three'
 import type { Desk } from '../scene'
 import type { DayPhase, WeatherCondition, WeatherSnapshot } from '../env/weatherProvider'
@@ -74,7 +76,7 @@ function drawExteriorSky(canvas: HTMLCanvasElement, snap: WeatherSnapshot, balco
   g.addColorStop(0,p.top);g.addColorStop(.52,p.mid);g.addColorStop(1,p.bot)
   ctx.fillStyle=g;ctx.fillRect(0,0,w,h)
 
-  if (!broken) {
+  if (!broken&&!(night&&balcony)) {
     const x=w*(night?.75:balcony?.25:.37), y=h*(night?.25:.285)
     const glow=ctx.createRadialGradient(x,y,0,x,y,w*(night?.075:.24))
     glow.addColorStop(0,night?'rgba(185,204,243,.27)':'rgba(255,247,209,.45)')
@@ -85,9 +87,23 @@ function drawExteriorSky(canvas: HTMLCanvasElement, snap: WeatherSnapshot, balco
       ctx.beginPath();ctx.arc(x,y,w*.011,0,Math.PI*2);ctx.fill()
     }
   }
-  // Quiet haze and soft, low-contrast cloud bands. Canvas redraws only when
-  // the phase/condition changes; the night view retains its depth.
-  if(!night||broken)for(let i=0;i<18;i++){
+  // At standing eye level the night sky is quiet. Keep a weak uneven
+  // cloud bank above town rather than repeating white bars across the view.
+  if(balcony&&night&&broken){
+    const deck=random(12207)
+    for(let i=0;i<21;i++){
+      const x=w*(.04+deck()*.98),y=h*(.26+deck()*.41)
+      const rx=w*(.070+deck()*.15),ry=h*(.043+deck()*.096)
+      const cloud=ctx.createRadialGradient(.035,.015,0,0,0,1)
+      cloud.addColorStop(0,`rgba(135,154,183,${(wet?.04:.075)+.035*deck()})`)
+      cloud.addColorStop(.48,'rgba(119,139,166,.038)')
+      cloud.addColorStop(1,'rgba(100,122,147,0)')
+      ctx.save();ctx.translate(x,y);ctx.rotate((deck()-.5)*.38);ctx.scale(rx,ry)
+      ctx.fillStyle=cloud;ctx.fillRect(-1,-1,2,2);ctx.restore()
+    }
+  }
+  // The approved right window, daytime and dusk keep the original palette.
+  if((!night||broken)&&!(balcony&&night))for(let i=0;i<18;i++){
     const x=w*(Math.sin(i*4.83+(balcony?3:1))*.49+.5),y=h*(.20+(i%6)*.087)
     const rx=w*(.103+(i%4)*.055), ry=h*(.026+(i%3)*.013)
     const cloud=ctx.createRadialGradient(0,0,0,0,0,1)
@@ -224,7 +240,7 @@ function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof v
         '#include <project_vertex>\n districtDepth=-mvPosition.z;')
       shader.fragmentShader='uniform vec3 aerialCity; uniform float districtFocus; uniform float ambientLift; varying float districtDepth;\n'+shader.fragmentShader.replace(
         '#include <opaque_fragment>',
-        'outgoingLight=mix(outgoingLight*(1.+districtFocus*ambientLift),aerialCity,smoothstep(3.9,9.95,districtDepth)*.89*districtFocus);\n #include <opaque_fragment>')
+        'outgoingLight=mix(outgoingLight*(1.+districtFocus*ambientLift),aerialCity,smoothstep(5.25,9.95,districtDepth)*.76*districtFocus);\n #include <opaque_fragment>')
     }
     material.customProgramCacheKey=()=>material===materials[1]?'balcony-wind-and-aerial-v2':'balcony-aerial-v2'
   }
@@ -526,7 +542,7 @@ function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof v
       target[2].copy(target[0])
       target[3].set(p.city).lerp(light.set(p.litWin),daylight?.56:Math.max(.82,p.litAlpha))
       if(grade){
-        ambientLift.value=phase==='night'?.34:phase==='dusk'?.12:0
+        ambientLift.value=phase==='night'?.48:phase==='dusk'?.12:0
         aerial.value.set(p.mid).lerp(light.set(p.bot),phase==='night'?.26:.42)
         grade.soil.value.set('#878173').multiply(target[0])
       }
@@ -536,6 +552,7 @@ function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof v
       materials.forEach((m,i)=>m.color.lerp(target[i],1-Math.exp(-dt*3)))
       if(seatedGround)seatedGround.material.color.copy(materials[0].color).multiply(groundTint)
     },
+    setActive(on:boolean){root.visible=on},
     setFocused(on:boolean){
       if(!grade||!seatedGround||Boolean(districtFocus.value)===on)return
       districtFocus.value=on?1:0
@@ -556,71 +573,47 @@ function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof v
   }
 }
 
-// Only visible and scheduled in the deliberate balcony focus. Two material
-// batches for the lot, no per-car downloads, shadow maps or event handlers.
+// Only visible and scheduled in deliberate balcony focus. All individual
+// subparts are merged by car; three draw calls total, sharing one material.
 function createStreetTraffic(parent:T.Group){
   const root=new T.Group()
   root.name='balcony_avenue_traffic';root.position.z=-BALCONY_STREET_SETBACK;root.userData.decoration=true;root.userData.excludeFit=true
   root.visible=false;parent.add(root)
-  const box=new T.BoxGeometry(), temp=new T.Object3D(), tint=new T.Color()
-  const bodyMat=new T.MeshBasicMaterial({toneMapped:false})
-  const trimMat=new T.MeshBasicMaterial({toneMapped:false})
-  const paints=['#89909a','#9b654b','#b9afa0','#6d8078','#d5c8ad']
+  const material=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false,side:T.DoubleSide})
   const laneSpeed=Array.from({length:2},()=>.31+Math.random()*.085)
-  const cars=Array.from({length:3},(_,i)=>({
-    lane:BALCONY_ROAD_Z+(i%2===0?.066:-.066),heading:i%2===0?1:-1,
-    start:(i*.30+Math.random()*.085+.11)%1,speed:laneSpeed[i%2],
-    shape:.92+Math.random()*.14,color:paints[(i+Math.floor(Math.random()*paints.length))%paints.length],
-  }))
-  const chassis=new T.InstancedMesh(box,bodyMat,cars.length*3)
-  const details=new T.InstancedMesh(box,trimMat,cars.length*8)
-  for(const mesh of [chassis,details]){
-    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
-    mesh.userData.decoration=true;mesh.frustumCulled=false
+  const cars=Array.from({length:3},(_,i)=>{
+    const lane=BALCONY_ROAD_Z+(i%2===0?.066:-.066),heading=i%2===0?1:-1
+    const start=(i*.30+Math.random()*.085+.11)%1,speed=laneSpeed[i%2]
+    const shape=.92+Math.random()*.14
+    // Keep original random consumption so sidewalk pedestrians/trees/district
+    // foliage retain the same phase/placement on deterministic scene captures.
+    const variation=Math.random()
+    const mesh=createStreetCar(i,material)
+    mesh.scale.set(shape,1,.95+variation*.11)
+    mesh.rotation.y=heading>0?0:Math.PI
+    mesh.position.y=BALCONY_STREET_LEVEL+.0048
     root.add(mesh)
-  }
+    return {mesh,lane,heading,start,speed}
+  })
   const commute=createTechCommute(parent,BALCONY_STREET_LEVEL,BALCONY_ROAD_Z,BALCONY_STREET_SETBACK)
   let travel=0, last=0
   const span=4.38
-  const set=(mesh:T.InstancedMesh,i:number,c:string,x:number,y:number,z:number,w:number,h:number,d:number)=>{
-    temp.position.set(x,y+(y-BALCONY_STREET_LEVEL)*.38,BALCONY_ROAD_Z+(z-BALCONY_ROAD_Z)*1.02)
-    temp.scale.set(w*1.40,h*1.38,d*1.48);temp.updateMatrix()
-    mesh.setMatrixAt(i,temp.matrix);mesh.setColorAt(i,tint.set(c))
-  }
   return {
     update(now:number,phase:DayPhase,active:boolean,animated:boolean){
       if(active&&animated&&last)travel+=Math.min(.16,(now-last)/1000)
       last=active&&animated?now:0
       root.visible=active
-      // Reuse the existing lane clocks and slot the larger vehicles into
-      // genuine gaps in the flow, so the street never stacks their meshes.
       commute.update(active,phase,span,
         cars[1].start+.63-travel*laneSpeed[1]/span,
         cars[0].start-.071+travel*laneSpeed[0]/span)
       if(!active)return
-      const night=phase==='night'
-      bodyMat.color.set(night?'#727b91':phase==='dusk'?'#9f8a7e':'#c6c4ba')
-      trimMat.color.set(night?'#b2b4bc':'#f5efe7')
-      cars.forEach(({lane,heading,start,speed,shape,color},i)=>{
-        const x=-2.17+span*T.MathUtils.euclideanModulo(start+heading*travel*speed/span,1), z=lane
-        const y=BALCONY_STREET_LEVEL
-        set(chassis,3*i,color,x,y+.014,z,.072*shape,.017,.025)
-        set(chassis,3*i+1,color,x-heading*.005,y+.025,z,.031*shape,.011,.022)
-        set(chassis,3*i+2,color,x+heading*.021,y+.020,z,.024*shape,.008,.023)
-        set(details,8*i,'#313e47',x-heading*.004,y+.026,z+.0113,.028*shape,.006,.001)
-        set(details,8*i+1,'#252d36',x-heading*.004,y+.026,z-.0113,.028*shape,.006,.001)
-        for(let j=0;j<4;j++){
-          const wx=x+(j%2?.029:-.029)*shape,wz=z+(j<2?.0118:-.0118)
-          set(details,8*i+j+2,'#26242a',wx,y+.008,wz,.010,.009,.004)
-        }
-        set(details,8*i+6,night?'#fff1c7':'#acb8c3',x+heading*.050*shape,y+.013,z+.010,.0024,.0032,.006)
-        set(details,8*i+7,night?'#d45838':'#a04636',x-heading*.050*shape,y+.013,z+.010,.0024,.0032,.006)
+      material.color.set(phase==='night'?'#8e9bb3':phase==='dusk'?'#c6ab97':'#f3eee3')
+      cars.forEach(({mesh,lane,heading,start,speed})=>{
+        mesh.position.x=-2.17+span*T.MathUtils.euclideanModulo(start+heading*travel*speed/span,1)
+        mesh.position.z=lane
       })
-      chassis.instanceMatrix.needsUpdate=true;details.instanceMatrix.needsUpdate=true
-      if(chassis.instanceColor)chassis.instanceColor.needsUpdate=true
-      if(details.instanceColor)details.instanceColor.needsUpdate=true
     },
-    dispose(){commute.dispose();parent.remove(root);chassis.dispose();details.dispose();box.dispose();bodyMat.dispose();trimMat.dispose()},
+    dispose(){commute.dispose();parent.remove(root);cars.forEach(({mesh})=>mesh.geometry.dispose());material.dispose()},
   }
 }
 
@@ -666,7 +659,7 @@ export function createOutdoors(desk: Desk) {
     // A wall-aligned card is clipped by far=10 on the grazing left rays.
     // Reuse the same two triangles, just face the deliberate balcony camera.
     const depth=camera.far*.74
-    const height=2.06*depth*Math.tan(T.MathUtils.degToRad(camera.getEffectiveFOV()*.5))
+    const height=2.24*depth*Math.tan(T.MathUtils.degToRad(camera.getEffectiveFOV()*.5))
     skyTransform.makeScale(height*camera.aspect,height,1).setPosition(0,0,-depth)
     camera.updateWorldMatrix(true,false);balc.updateWorldMatrix(true,false)
     balcSky.matrixAutoUpdate=false
@@ -678,6 +671,7 @@ export function createOutdoors(desk: Desk) {
   const balcVista = createVista(balc, true, maps)
   const traffic=createStreetTraffic(balc)
   const street=createBengaluruStreetDetails(balc,BALCONY_STREET_LEVEL,BALCONY_STREET_SETBACK)
+  const pedestrians=createBalconyPedestrians(balc,BALCONY_STREET_LEVEL,BALCONY_STREET_SETBACK,{frontage:true})
   const winRain = createRainField(0.46, 0.78, 42, -0.07)
   win.add(winRain.lines)
   const balcRain = createRainField(0.32, 0.74, 28, -0.04)
@@ -701,6 +695,11 @@ export function createOutdoors(desk: Desk) {
     const balconyActive=!!opts.balconyFocus&&opts.balconyOpen&&!opts.hidden
     fitBalconySky(balconyActive?opts.balconySkyCamera:undefined)
     balcVista.setFocused(balconyActive)
+    // The right window's forced-perspective set stands on a different grade.
+    // Its ground cube and sky cannot share the exposed balcony camera: they
+    // would mask the real street and leave a floating strip across its view.
+    winVista.setActive(!balconyActive)
+    winSky.visible=!balconyActive
     street.update(balconyActive,snap.dayPhase)
     const key = snap.dayPhase + '|' + snap.condition
     if (key !== lastKey) {
@@ -726,13 +725,14 @@ export function createOutdoors(desk: Desk) {
 
     const rainy = snap.condition === 'rain' || snap.condition === 'heavy_rain' || snap.condition === 'thunder'
     const animateWeather = !opts.reduced && !opts.hidden
-    const rightActive=animateWeather&&opts.rightOpen&&(opts.rightVisible??true)
+    const rightActive=!balconyActive&&animateWeather&&opts.rightOpen&&(opts.rightVisible??true)
     winVista.breeze(dt,rightActive&&(opts.windowFocused||snap.dayPhase!=='night'||rainy)?(rainy?1.24:snap.dayPhase==='night'?.73:1):0)
     balcVista.breeze(dt,animateWeather&&balconyActive?(rainy?1.22:.87):0)
     traffic.update(now,snap.dayPhase,!!opts.balconyFocus&&opts.balconyOpen&&!opts.hidden,animateWeather)
+    pedestrians.update(now,snap.dayPhase,balconyActive,animateWeather)
 
     // Exterior rain particles only
-    winRain.lines.visible = rainy
+    winRain.lines.visible = rainy && !balconyActive
     balcRain.lines.visible = rainy && opts.balconyOpen
     if (rainy && animateWeather) {
       const speedMult = snap.condition === 'heavy_rain' || snap.condition === 'thunder' ? 1.5 : 1.0
@@ -768,7 +768,7 @@ export function createOutdoors(desk: Desk) {
     }
 
     // On reveal the pigeon is already grounded on its outer stone sill.
-    const birdWeather=!rainy&&!opts.hidden&&opts.rightOpen
+    const birdWeather=!balconyActive&&!rainy&&!opts.hidden&&opts.rightOpen
     const roosting=opts.reduced||snap.dayPhase==='night'
     const quietLook=birdWeather&&rightActive&&roosting&&!!opts.windowFocused
     if(quietLook)roostClock+=dt
@@ -812,7 +812,7 @@ export function createOutdoors(desk: Desk) {
   return {
     update,
     dispose() {
-      winVista.dispose(); balcVista.dispose();traffic.dispose();street.dispose()
+      winVista.dispose(); balcVista.dispose();traffic.dispose();street.dispose();pedestrians.dispose()
       maps.leaf.dispose();maps.plaster.dispose()
       winRain.geo.dispose(); winRain.mat.dispose()
       balcRain.geo.dispose(); balcRain.mat.dispose()

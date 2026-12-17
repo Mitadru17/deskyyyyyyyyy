@@ -23,9 +23,14 @@ test('three traffic cars are seen from the open balcony, softly move only in foc
     d.mode('studio');d.roomNodes.shapeLeft(1)
     const traffic=d.roomNodes.balc.getObjectByName('balcony_avenue_traffic')
     assert(traffic.userData.decoration)
-    assert.equal(traffic.children.length,2)
-    const shells=traffic.children[0], m=new T.Matrix4()
-    assert.equal(shells.count,9)
+    assert.equal(traffic.children.length,3)
+    const cars=traffic.children
+    assert.equal(new Set(cars.map(m=>m.material)).size,1,'all three merged cars share a single material')
+    assert.equal(new Set(cars.map(m=>m.name)).size,3,'hatchback, sedan and crossover have distinct silhouettes')
+    const tris=cars.map(mesh=>mesh.geometry.index.count/3)
+    assert.ok(tris.every(n=>n>850&&n<3000),String(tris))
+    assert(cars.every(mesh=>!mesh.castShadow&&mesh.userData.excludeFit&&mesh.geometry.hasAttribute('color')))
+    const shells=cars[0]
     const views=[[1440,824],[390,440]].map(([w,h])=>{const camera=new T.PerspectiveCamera(45,w/h,.025,10);setBalconyView(camera,w,h);return camera})
     const visible=views.map(()=>new Set())
     const snap={dayPhase:'day',condition:'clear'}
@@ -35,14 +40,12 @@ test('three traffic cars are seen from the open balcony, softly move only in foc
     for(let frame=0;frame<48;frame++){
       out.update(1000+frame*150,snap,opts)
       d.root.updateMatrixWorld(true)
-      for(const batch of traffic.children)batch.computeBoundingSphere()
       for(let i=0;i<3;i++){
-        shells.getMatrixAt(i*3+1,m)
         if(i===0){
-          if(frame===0)first=m.elements[12]
-          if(frame===18)last=m.elements[12]
+          if(frame===0)first=shells.position.x
+          if(frame===18)last=shells.position.x
         }
-        const world=new T.Vector3().setFromMatrixPosition(m).applyMatrix4(shells.matrixWorld)
+        const world=cars[i].localToWorld(new T.Vector3(0,.034,0))
         for(const [v,camera] of views.entries()){
           const screen=world.clone().project(camera)
           if(Math.abs(screen.x)>1||Math.abs(screen.y)>1)continue
@@ -55,12 +58,13 @@ test('three traffic cars are seen from the open balcony, softly move only in foc
         }
       }
     }
-    for(const cars of visible)assert.equal(cars.size,3)
+    for(const found of visible)assert.equal(found.size,3)
+    console.log(JSON.stringify({vehicleTriangles:tris,visibleCars:visible.map(c=>c.size),travel:Math.abs(last-first)}))
     assert(Math.abs(last-first)>.25,'traffic covers a genuine distance rather than flashing in place')
     out.update(9000,snap,{...opts,reduced:true})
-    const stopped=shells.instanceMatrix.array.slice()
+    const stopped=cars.map(mesh=>mesh.position.toArray())
     out.update(10500,snap,{...opts,reduced:true})
-    assert.deepEqual(shells.instanceMatrix.array,stopped)
+    assert.deepEqual(cars.map(mesh=>mesh.position.toArray()),stopped)
     out.update(11000,snap,{...opts,balconyFocus:false})
     assert.equal(traffic.visible,false)
     out.update(11500,snap,{...opts,balconyOpen:false})

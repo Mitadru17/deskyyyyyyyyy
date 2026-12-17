@@ -65,6 +65,26 @@ export function createBengaluruStreetDetails(parent:T.Group,ground:number,setbac
   shell.name='bus shelter, bench and physical sign frames';labels.name='original Kannada and English sign atlas'
   labels.visible=false
   root.add(shell,labels)
+  // Pools sit on the pavement under matching modeled lanterns. They are
+  // falloff on the ground, not point lights or additional shadow maps.
+  const planes=[-7.63,-5.02,-2.17,.39,2.47,4.39,6.09].map(x=>
+    new T.PlaneGeometry(.277,.127).rotateX(-Math.PI/2).translate(x+.018,ground+.030,-.867))
+  const poolsGeo=mergeGeometries(planes)!
+  planes.forEach(g=>g.dispose())
+  const poolsMat=new T.ShaderMaterial({
+    transparent:true,depthWrite:false,blending:T.AdditiveBlending,toneMapped:false,
+    uniforms:{strength:{value:0}},
+    vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`uniform float strength;varying vec2 v;void main(){
+      float edge=1.-smoothstep(.05,1.,length((v-.5)*2.));
+      gl_FragColor=vec4(.76,.52,.30,edge*edge*strength);
+      #include <colorspace_fragment>
+    }`
+  })
+  const pools=new T.Mesh(poolsGeo,poolsMat)
+  pools.name='warm falloff beneath modeled street lanterns'
+  pools.visible=false
+  root.add(pools)
   function update(active:boolean,phase:DayPhase){
     root.visible=active
     if(!active)return
@@ -76,8 +96,10 @@ export function createBengaluruStreetDetails(parent:T.Group,ground:number,setbac
         texture=next;ink.map=next;ink.needsUpdate=true;labels.visible=true
       },undefined,()=>{labels.visible=false})
     }
+    pools.visible=phase==='night'||phase==='dusk'
+    poolsMat.uniforms.strength.value=phase==='night'?.20:.10
     facade.color.set(phase==='night'?'#a6aabe':phase==='dusk'?'#c6b39f':'#efe8dd')
     ink.color.set(phase==='night'?'#c4cfda':phase==='dusk'?'#e7d8c7':'#fffaf1')
   }
-  return {root,update,dispose(){alive=false;texture?.dispose();shellGeom.dispose();labelGeom.dispose();facade.dispose();ink.dispose();root.removeFromParent()}}
+  return {root,update,dispose(){alive=false;texture?.dispose();shellGeom.dispose();labelGeom.dispose();facade.dispose();ink.dispose();poolsGeo.dispose();poolsMat.dispose();root.removeFromParent()}}
 }
