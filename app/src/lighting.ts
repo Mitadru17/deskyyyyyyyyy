@@ -24,8 +24,9 @@ export const MOODS: Record<Mood, MoodConfig> = {
 }
 
 export function lighting(desk:Desk){
-  const {key,hemi,wash,bounce,stack,notebook,lampLight,winSpill}=desk.light
+  const {key,hemi,wash,bounce,stack,notebook,lampLight,winSpill,ceilingLight}=desk.light
   key.position.set(-1.08,1.86,1.06)
+  const roomRocker=desk.root.getObjectByName('room_switch_rocker')
   const {shadeMat,rcLeft,rcRight,shapeLeft,shapeRightLeft,shapeRightRight}=desk.roomNodes
   const speakerVolKnob=desk.objects.get('speaker')?.getObjectByName('speaker_volume_knob')
   const speakerInd=desk.objects.get('speaker')?.getObjectByName('speaker_indicator') as T.Mesh<T.BoxGeometry,T.MeshBasicMaterial>|undefined
@@ -140,7 +141,10 @@ export function lighting(desk:Desk){
     if(speakerInd)speakerInd.material.color.set(speakerPlaying?'#54ff78':'#333848')
     const moodWeight=s.phase==='explore'?1:0
     const kMult=1+(cfg.keyMult*bright-1)*moodWeight
-    key.intensity=room*2.25*kMult
+    ceilingLight.diffuser.emissiveIntensity=room*1.42
+    ceilingLight.spill.intensity=room*3.8
+    if(roomRocker)roomRocker.rotation.x=T.MathUtils.lerp(-.095,.095,room)
+    key.intensity=room*2.00*kMult
     key.color.set('#ffe1be').lerp(new T.Color(cfg.keyColor),bank)
     hemi.intensity=0.27+room*0.67
     lampLight.intensity=lamp*1.36

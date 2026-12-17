@@ -92,8 +92,7 @@ test('Gate 4 / Design monitor (V3 Continuous Desktop)',async t=>{
       if(m.type()==='warning')warnings.add(m.text())
     })
     await p.goto(url+(still?'?fallback':''))
-    await phase(p,reduced?'seat_ready':'blackout')
-    if(!skip&&reduced){await p.getByRole('button',{name:'Sit down',exact:true}).click();await phase(p,'dark')}
+    await phase(p,reduced?'room_ready':'blackout')
     if(skip){await p.locator('.skip').click();await phase(p,'explore')}
     return p
   }
@@ -106,7 +105,10 @@ test('Gate 4 / Design monitor (V3 Continuous Desktop)',async t=>{
         await wait(p,'idle')
       }
       await sealed()
-      await p.locator('.power.on').click()
+      await p.locator('[data-switch=switch_room].on').click()
+      await phase(p,'seat_ready')
+      await sealed()
+      await p.getByRole('button',{name:'Sit down',exact:true}).click()
       await phase(p,'cleaning')
       await sealed()
       await p.locator('.all').click()
@@ -177,9 +179,11 @@ test('Gate 4 / Design monitor (V3 Continuous Desktop)',async t=>{
       await wait(p,'focused')
       await leave(p)
       await p.getByText('Replay setup',{exact:true}).click()
+      await phase(p,'room_ready')
+      await p.locator('[data-switch=switch_room].on').click()
       await phase(p,'seat_ready')
       await p.getByRole('button',{name:'Sit down',exact:true}).click()
-      await phase(p,'dark')
+      await phase(p,'cleaning')
       assert.equal(await p.locator('.desktop-screen').count(),0)
       await p.close()
     })

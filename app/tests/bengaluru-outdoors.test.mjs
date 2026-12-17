@@ -24,10 +24,15 @@ test('each Bengaluru vista stays lightweight, scenic-only and responds to time a
         return n+(x.geometry.index?.count ?? x.geometry.attributes.position.count)/3*x.count
       },0)
       assert(depth.size>=12,'city reads as layered geometry, not a flat backing')
-      assert(tris<25000,'each aperture stays under 25k static triangles')
+      assert(tris<20000,'each refined aperture stays under 20k static triangles')
+      const foliage=vista.getObjectByName('tree_canopies')
+      assert(foliage.material.map.isDataTexture)
+      assert(foliage.material.alphaTest>.1)
+      assert.equal(foliage.geometry.index.count,6,'leaf sprays replace solid crown spheres')
       return tris
     })
     assert.notEqual(total[0],total[1],'left and right are independently composed')
+    assert.equal(left.getObjectByName('tree_canopies').material.map,right.getObjectByName('tree_canopies').material.map,'generated texture is shared')
     right.updateMatrixWorld(true)
     const localBounds=new T.Box3().setFromObject(right)
     assert(localBounds.min.z>winSky.position.z)

@@ -1,6 +1,6 @@
 import {CubicBezierCurve3,PerspectiveCamera,Raycaster,Vector2,Vector3,MathUtils} from 'three'
 import type {Desk} from '../scene'
-import {fit} from '../view'
+import {fit,type Projection} from '../view'
 import {SEATING_MS} from '../state/boot'
 
 export const SEAT_DEADLINE_MS=SEATING_MS+1250
@@ -16,39 +16,47 @@ export function chairHit(chair:Desk['roomNodes']['gamingChair'],ray:Raycaster,ca
   return ray.intersectObject(chair,true).some(h=>h.object.visible&&!h.object.userData.decoration)
 }
 
-// Settle in the bedside aisle before the final eyelid opens fully. This exact
-// pose also starts the chair travel; the scene never cuts after the blink.
-export const WAKE_MS=930
+// Blink is held at the pillow pose. The later rise settles in the bedside
+// aisle with time to breathe before the next interaction becomes available.
+export const WAKE_MS=1300
 function wakeRoom(camera:PerspectiveCamera,w:number,h:number){
-  camera.position.set(1.47,.65,4.58)
+  camera.position.set(2.36,.92,4.42)
   camera.up.set(0,1,0)
-  camera.lookAt(.08,.49,.11)
+  camera.lookAt(.20,.49,.11)
   camera.fov=MathUtils.lerp(90,64,MathUtils.smoothstep(w/h,.80,1.66))
   camera.setViewOffset(w,h,0,0,w,h)
   camera.updateMatrixWorld()
 }
 
-function chairProjection(camera:PerspectiveCamera,desk:Desk,w:number,h:number){
-  const p=desk.roomNodes.gamingChair.getObjectByName('chair_pick_point')!.getWorldPosition(new Vector3()).project(camera)
-  return {x:(1+p.x)*w/2,y:(1-p.y)*h/2}
+function wakeProjection(camera:PerspectiveCamera,desk:Desk,w:number,h:number){
+  const points:Projection={}
+  const scratch=new Vector3()
+  function project(node:{getWorldPosition(target:Vector3):Vector3}){
+    const p=node.getWorldPosition(scratch).project(camera)
+    return {x:(1+p.x)*w/2,y:(1-p.y)*h/2}
+  }
+  for(const [id,marker] of desk.anchors)points[id]=project(marker)
+  points.chair=project(desk.roomNodes.gamingChair.getObjectByName('chair_pick_point')!)
+  return points
 }
 
 export function wakingCameraPath(camera:PerspectiveCamera,desk:Desk,w:number,h:number){
-  const points=fit(camera,desk,w,h)
   const wide=camera.clone()
   wakeRoom(wide,w,h)
-  points.chair=chairProjection(wide,desk,w,h)
+  const points=wakeProjection(wide,desk,w,h)
 
   const pillow=wide.clone()
   pillow.position.set(2.65,-.09,3.50)
-  pillow.lookAt(-.20,.90,-.07)
-  pillow.rotateZ(-.074)
-  pillow.fov=Math.min(94,wide.fov+5)
+  // Land the first open eyelid on real plaster, slightly angled toward the
+  // ceiling/wall seam instead of pointing the eye at a featureless sky plane.
+  pillow.lookAt(2.04,2.12,2.98)
+  pillow.rotateZ(-.056)
+  pillow.fov=MathUtils.lerp(62,55,MathUtils.smoothstep(w/h,.80,1.66))
   const chair=desk.roomNodes.gamingChair
   function apply(progress:number){
-    const drift=MathUtils.smootherstep(progress,.05,1)
-    const lift=MathUtils.smootherstep(progress,.09,.94)
-    const aim=MathUtils.smootherstep(progress,.02,.96)
+    const drift=MathUtils.smootherstep(progress,.12,1)
+    const lift=MathUtils.smootherstep(progress,.11,.94)
+    const aim=MathUtils.smoothstep(progress,.07,.96)
     camera.position.lerpVectors(pillow.position,wide.position,drift)
     camera.position.y=MathUtils.lerp(pillow.position.y,wide.position.y,lift)
     camera.quaternion.slerpQuaternions(pillow.quaternion,wide.quaternion,aim)
@@ -61,15 +69,15 @@ export function wakingCameraPath(camera:PerspectiveCamera,desk:Desk,w:number,h:n
 }
 
 export function chairCameraPath(camera:PerspectiveCamera,desk:Desk,w:number,h:number){
-  const points=fit(camera,desk,w,h)
+  fit(camera,desk,w,h)
   const seated=camera.clone(),standing=seated.clone()
   const chair=desk.roomNodes.gamingChair
   wakeRoom(standing,w,h)
-  points.chair=chairProjection(standing,desk,w,h)
+  const points=wakeProjection(standing,desk,w,h)
   // Follow an arc around the armrest before lowering. The endpoint is above the seat
   // and in front of the backrest, so the chair drops out of view without a fade or cut.
   const approach=new CubicBezierCurve3(standing.position.clone(),
-    new Vector3(1.39,standing.position.y,3.87),new Vector3(.68,standing.position.y,1.16),seated.position.clone())
+    new Vector3(1.93,standing.position.y,3.87),new Vector3(.68,standing.position.y,1.16),seated.position.clone())
   function apply(progress:number){
     const move=MathUtils.smootherstep(progress,.035,.91)
     const lift=MathUtils.smootherstep(progress,.017,.33)

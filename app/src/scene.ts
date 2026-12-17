@@ -9,6 +9,7 @@ import { addMinibar } from './scene/minibar'
 import { addMediaSetup } from './scene/mediaSetup'
 import { addEditorialWall } from './scene/editorialWall'
 import { addBedroom } from './bedroom'
+import { addCeilingLight } from './ceilingLight'
 import { addWasteBin } from './litter'
 import { addDrape } from './scene/curtain'
 import { addPlant } from './scene/plants'
@@ -74,6 +75,7 @@ function room(k:Kit) {
   addEditorialWall(wall)
   addLounge(k,env)
   addBedroom(k,env)
+  const ceilingLight=addCeilingLight(k,env)
   addMinibar(k,env)
   addMediaSetup(k,env)
 
@@ -104,7 +106,7 @@ function room(k:Kit) {
   winSky.userData.roomExtent=true
 
   // Sill flowerpot on window sill (decorative gentle plant)
-  const sillPot=group(win,'sill_flower',[.11,-.39,.035])
+  const sillPot=group(win,'sill_flower',[.015,-.39,.039])
   sillPot.userData.decoration=true
   sillPot.userData.ownModel=true
   const sillPotModel=addPlant(k,sillPot,'flowers','#936752',13)
@@ -119,7 +121,10 @@ function room(k:Kit) {
   const shapeRightLeft=addDrape(rcLeft,.244,.82,5)
   const shapeRightRight=addDrape(rcRight,.244,.82,5)
   shapeRightLeft(0);shapeRightRight(0)
-  box(rightCurtain,[0,.421,-.005],[.79,.009,.013],ink) // fixed track rod defines constant fit envelope
+  const curtainRail=box(rightCurtain,[0,.425,-.005],[.79,.014,.016],ink,.004)
+  curtainRail.name='powder-coated curtain rail'
+  for(const x of [-.38,.38])box(rightCurtain,[x,.425,-.008],[.016,.020,.034],ink,.003)
+  for(const x of [-.286,.286])box(rightCurtain,[x,.425,-.026],[.021,.019,.033],ink,.003)
 
   // Two upper-right floating wall shelves (V3-02)
   const shelves=object('shelves',wall,[1.02,.56,.095],[0,-.115,.09])
@@ -234,7 +239,7 @@ function room(k:Kit) {
   return {
     wall,desk,mat,shelfUpper,shelfLower,leftPanels,rcLeft,rcRight,shapeLeft,shapeRightLeft,shapeRightRight,shadeMat,lampLight,
     win,winSky,daylight,balc,balcSky,sillPot,plantU,plantL,bigPlant,plants:[sillPotModel,plantUModel,plantLModel,bigPlantModel],wasteBin,gamingChair,
-    light:{key,hemi,wash,bounce,stack,notebook,lampLight,winSpill},
+    light:{key,hemi,wash,bounce,stack,notebook,lampLight,winSpill,ceilingLight},
   }
 }
 
@@ -279,8 +284,22 @@ function workstations(k:Kit,env:ReturnType<typeof room>) {
     })
     graphic(p,[0,0,.0063],2*r,2*r,face,true).name=id
   }
-  box(wall,[-.786,.303,.009],[.082,.116,.018],'#e9e1cf',.006)
-  power('switch_room',wall,[-.786,.303,.018],0,.029)
+  const roomSwitch=object('switch_room',wall,[-.786,.303,.016],[0,0,.026])
+  box(roomSwitch,[0,0,.001],[.097,.133,.024],'#d9d0bd',.010).name='wall switch cover and bevel'
+  box(roomSwitch,[0,0,.013],[.054,.086,.012],'#aba290',.007)
+  const roomRocker=group(roomSwitch,'room_switch_rocker',[0,0,.025])
+  box(roomRocker,[0,0,0],[.045,.070,.014],'#eee5d2',.007)
+  for(const y of [-.050,.050]){
+    const screw=cyl(roomSwitch,[0,y,.014],.0032,.002,'#7a756b',12)
+    screw.rotation.x=Math.PI/2
+    box(roomSwitch,[0,y,.0158],[.0041,.0006,.0007],'#454448')
+  }
+  const rockerMark=paint(64,64,c=>{
+    c.clearRect(0,0,64,64);c.strokeStyle='#b3d39a';c.lineWidth=5;c.lineCap='round'
+    c.beginPath();c.arc(32,33,13,-Math.PI*.25,Math.PI*1.25);c.stroke()
+    c.beginPath();c.moveTo(32,12);c.lineTo(32,32);c.stroke()
+  })
+  graphic(roomRocker,[0,.003,.0075],.035,.035,rockerMark,true).name='switch_room'
   const mount=group(desk,'dual_mount',[.16,0,-.386])
   const markProxy=(m:T.Object3D)=>{m.userData.proxyVisual=true;return m}
   markProxy(box(mount,[0,.012,0],[.129,.024,.113],black,.004))

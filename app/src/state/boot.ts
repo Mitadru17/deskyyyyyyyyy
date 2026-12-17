@@ -4,7 +4,9 @@ export type Paper=typeof papers[number]
 export type Mask=typeof masks[number]
 export const columns=24, rows=12, total=columns*rows, threshold=Math.ceil(total*.65)
 export const SEATING_MS=1240
-export type Phase='loading'|'blackout'|'blink'|'seat_ready'|'seating'|'dark'|'cleaning'|'laptop_ready'|'laptop_booting'|'monitors_ready'|'monitors_booting'|'explore'
+export const BLINK_MS=1050
+export const RISE_MS=1440
+export type Phase='loading'|'blackout'|'blink'|'rising'|'room_ready'|'seat_ready'|'seating'|'cleaning'|'laptop_ready'|'laptop_booting'|'monitors_ready'|'monitors_booting'|'explore'
 export type Boot={
   phase:Phase, token:number, removed:ReadonlySet<Paper>, tiles:Record<Mask,ReadonlySet<number>>,
   bank:0|1|2|3, stamp:boolean
@@ -17,14 +19,14 @@ export function remaining(s:Boot){
   return {trash:papers.length-s.removed.size,dust:masks.filter(id=>s.tiles[id].size<threshold).length}
 }
 export function power(s:Boot){
-  return {room:!['loading','blackout','blink','seat_ready','seating','dark'].includes(s.phase),
+  return {room:!['loading','blackout','blink','rising','room_ready'].includes(s.phase),
     laptop:['laptop_booting','monitors_ready','monitors_booting','explore'].includes(s.phase),
     monitor:s.bank>=1,upper_monitor:s.bank>=2,tablet:s.bank===3}
 }
 export function objective(s:Boot){
   switch(s.phase){
     case 'seat_ready':return {step:0,title:'Take a seat',hint:'Tap the gaming chair to sit at the desk.'} as const
-    case 'dark':return {step:1,title:'Turn on the light',id:'switch_room',action:'Room switch',hint:'Press the wall switch on the left.'} as const
+    case 'room_ready':return {step:1,title:'Turn on the ceiling light',id:'switch_room',action:'Ceiling light',hint:'Use the wall switch before sitting down.'} as const
     case 'cleaning':return {step:2,title:'Clean up this mess.',hint:'Put the litter in the bin and wipe all three screens.'} as const
     case 'laptop_ready':return {step:3,title:'Wake the Legion',id:'switch_laptop',action:'Laptop switch',hint:'Use the switch above the laptop keys.'} as const
     case 'laptop_booting':return {step:3,title:'Laptop starting…',hint:'Wait for the laptop to wake.'} as const
@@ -32,7 +34,7 @@ export function objective(s:Boot){
     case 'monitors_booting':return {step:4,title:'Setup complete…',hint:'The tablet wakes up last.'} as const
   }
 }
-type Timed='BLACKOUT_DONE'|'INTRO_DONE'|'SEAT_DONE'|'LAPTOP_BOOT_DONE'|'UPPER_ON'|'TABLET_ON'|'BANK_BOOT_DONE'|'STAMP_DONE'
+type Timed='BLACKOUT_DONE'|'INTRO_DONE'|'WAKE_DONE'|'SEAT_DONE'|'LAPTOP_BOOT_DONE'|'UPPER_ON'|'TABLET_ON'|'BANK_BOOT_DONE'|'STAMP_DONE'
 export type Action=
  | {type:'CORE_READY',completed:boolean}
  | {type:Timed,token:number}
@@ -43,7 +45,8 @@ export type Action=
 export function timeline(s:Boot):[Timed,number]|undefined{
   switch(s.phase){
     case 'blackout':return ['BLACKOUT_DONE',2000]
-    case 'blink':return ['INTRO_DONE',1050]
+    case 'blink':return ['INTRO_DONE',BLINK_MS]
+    case 'rising':return ['WAKE_DONE',RISE_MS]
     case 'seating':return ['SEAT_DONE',SEATING_MS]
     case 'laptop_booting':return ['LAPTOP_BOOT_DONE',1050]
     case 'monitors_booting':
@@ -65,10 +68,11 @@ export function boot(s:Boot,a:Action):Boot{
   switch(a.type){
     case 'CORE_READY':return s.phase!=='loading'?s:a.completed?complete(false):enter('blackout')
     case 'BLACKOUT_DONE':return enter('blink')
-    case 'INTRO_DONE':return enter('seat_ready')
+    case 'INTRO_DONE':return enter('rising')
+    case 'WAKE_DONE':return enter('room_ready')
     case 'SEAT_DOWN':return s.phase==='seat_ready'?enter('seating'):s
-    case 'SEAT_DONE':return enter('dark')
-    case 'ROOM_ON':return s.phase==='dark'?enter('cleaning'):s
+    case 'SEAT_DONE':return enter('cleaning')
+    case 'ROOM_ON':return s.phase==='room_ready'?enter('seat_ready'):s
     case 'REMOVE_TRASH':
       if(s.phase!=='cleaning'||!papers.includes(a.id)||s.removed.has(a.id))return s
       return boot({...s,removed:new Set(s.removed).add(a.id)},{type:'CLEAN_COMPLETE'})

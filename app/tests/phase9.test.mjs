@@ -25,7 +25,7 @@ test('Phase 9 / All four display apps, personal stories, live clock and RGB pad'
     p.on('pageerror',e=>errors.push(e.message))
     p.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
     await p.goto(url+(still?'?fallback':''))
-    await p.waitForSelector('main[data-phase=seat_ready]')
+    await p.waitForSelector('main[data-phase=room_ready]')
     await p.locator('.skip').click()
     await p.waitForSelector('main[data-phase=explore]')
     return p

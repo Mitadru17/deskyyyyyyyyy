@@ -104,7 +104,7 @@ export function inspectionPose(desk:Desk,id:InspectionId){
     }else{
       world.lerpVectors(front,destination,smooth(t,.46,1)).unproject(camera)
     }
-    const basePitch=id==='watch'?74:id==='keyboard'||id==='mouse'||id==='earbuds'?22:-4
+    const basePitch=id==='watch'?74:id==='keyboard'?58:id==='mouse'||id==='earbuds'?22:-4
     delta.setFromEuler(tilt.set(rad(turn.pitch+basePitch),rad(turn.yaw+(mounted?-15:10)),rad(mounted?-10:9)))
     q.copy(face).multiply(delta)
     node.quaternion.slerpQuaternions(rest,q,flight).premultiply(local)

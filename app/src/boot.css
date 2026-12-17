@@ -137,11 +137,10 @@ main[data-lit=false]{background:#05050a}
   background:#161521df;color:var(--paper);padding:3px 6px;letter-spacing:.14em;font:600 10px monospace}
 .stage:has(canvas[data-dragging-litter]) .waste-cue{color:var(--lime)}
 
-/* The ambient preview reveals the chair before the original room switch is enabled. */
+/* Ambient light is enough to find the rocker before the ceiling light is on. */
 .boot.live[data-phase=blink] .stage>div:first-child,
-.boot.live[data-phase=seat_ready] .stage>div:first-child{filter:brightness(.72) saturate(.86)}
-.boot.live[data-phase=seating] .stage>div:first-child{filter:brightness(.145) saturate(.68);transition:filter .95s ease-in}
-.boot.live[data-phase=seating][data-reduced=true] .stage>div:first-child{transition:none}
+.boot.live[data-phase=rising] .stage>div:first-child,
+.boot.live[data-phase=room_ready] .stage>div:first-child{filter:brightness(.72) saturate(.86)}
 .seat-cue{position:absolute;transform:translate(-50%,-50%);pointer-events:none;background:var(--lime);
   color:var(--ink);font:700 12px monospace;text-transform:uppercase;padding:5px 7px;box-shadow:2px 2px var(--ink)}
 .actions .alternate.sit-down{display:block;min-width:112px;min-height:44px}

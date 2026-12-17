@@ -16,6 +16,28 @@ export function addLounge(k:Kit,room:T.Group){
   const fabric=(color:string)=>new T.MeshStandardMaterial({
     color,map:weave,bumpMap:weave,bumpScale:.0014,roughness:.93,envMapIntensity:.3,
   })
+  // Original flatweave separates the lounge visually without narrowing the
+  // walking aisle or adding an obstacle to furniture dragging.
+  const rugDye=paint(512,384,c=>{
+    c.fillStyle='#685b54';c.fillRect(0,0,512,384)
+    c.fillStyle='#887363';c.fillRect(13,13,486,358)
+    for(const [i,color,w] of [[0,'#534e51',5],[1,'#b39275',3],[2,'#5d5351',1]] as const){
+      c.strokeStyle=color;c.lineWidth=w;c.strokeRect(22+i*6,23+i*6,468-i*12,338-i*12)
+    }
+    for(let row=0;row<5;row++)for(let col=0;col<7;col++){
+      const x=62+col*64+(row%2)*13,y=67+row*62
+      c.strokeStyle=(row+col)%3?'#655957':'#9f8775';c.lineWidth=2
+      for(const r of [8,14,20]){
+        c.beginPath();c.moveTo(x-r,y);c.lineTo(x,y-r*.8);c.lineTo(x+r,y);c.lineTo(x,y+r*.8);c.closePath();c.stroke()
+      }
+    }
+    for(let y=0;y<384;y+=2){c.fillStyle=y%4?'#e6c9a427':'#29263828';c.fillRect(0,y,512,1)}
+    for(let x=0;x<512;x+=3){c.fillStyle=x%2?'#2e233323':'#ddbbb323';c.fillRect(x,0,1,384)}
+  })
+  const rug=new T.MeshStandardMaterial({color:'#ded0c5',map:rugDye,bumpMap:rugDye,bumpScale:.002,roughness:.96,envMapIntensity:.25})
+  const weaveRug=mesh(room,new T.PlaneGeometry(1.93,1.36),[-2.33,-.737,1.13],rug)
+  weaveRug.rotation.x=-Math.PI/2;weaveRug.name='handwoven lounge rug'
+  weaveRug.castShadow=false;weaveRug.userData.decoration=true;weaveRug.userData.excludeFit=true
   const sofa=group(room,'two_seat_linen_sofa',[-2.30,-.74,.04])
   const linen=fabric('#8a8078'),backFabric=fabric('#746b69'),terra=fabric('#92716b')
   k.contact(sofa,0,0,1.63,.80)

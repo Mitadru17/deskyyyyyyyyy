@@ -16,6 +16,7 @@ import {weatherStore} from './env/weatherProvider'
 import {storyFor} from './stories'
 import {DesktopScreen} from './apps/DesktopScreen'
 import {useBoot} from './state/useBoot'
+import type {RoomFocus} from './scene/roomFocus'
 import type {Mood} from './lighting'
 import type {Saved} from './state/storage'
 import {masks,papers,objective,power,wipe,threshold,type Paper} from './state/boot'
@@ -66,7 +67,9 @@ function App(){
   const [hovered,hover]=useState<Id|null>(null)
   const [labels,showLabels]=useState(false)
   const [roomView,setRoomView]=useState(false)
+  const [roomFocus,setRoomFocus]=useState<RoomFocus|null>(null)
   const [balconyView,setBalconyView]=useState(false)
+  const [windowView,setWindowView]=useState(false)
   const [page,changePage]=useState(0)
   const [hint,setHint]=useState('')
   const [hydrationMin,setHydrationMin]=useState(0)
@@ -120,8 +123,23 @@ function App(){
     }
     send({type:'REMOVE_TRASH',id})
   }
+  function enterBalcony(){
+    if(!saved.preferences.balconyOpen||!explore||screen.active)return
+    hover(null);choose(null);setRoomFocus(null);setWindowView(false);setBalconyView(true)
+  }
+  function changeBalconyDoor(){
+    if(!explore)return
+    setBalconyView(false)
+    hover(null);choose(null);dialog.current?.close()
+    audioEngine.playSfx('curtain')
+    toggleBalcony()
+  }
+  function enterWindowView(){
+    if(!explore||screen.active)return
+    hover(null);choose(null);setRoomFocus(null);setBalconyView(false);setWindowView(true)
+  }
   function locate(id:Id|null){
-    if((roomView||balconyView)&&id!=='left_curtain'&&id!=='right_curtain')return
+    if((roomView||balconyView||windowView)&&id!=='left_curtain'&&id!=='right_curtain')return
     if(explore){
       if(screen.shelvesOpen&&screen.mode==='focused'&&!screen.story&&!screen.utility){
         hover(null);choose(id);screen.open(id)
@@ -145,13 +163,7 @@ function App(){
         toggleRightCurtain()
         return
       }
-      if(id==='left_curtain'){
-        if(saved.preferences.balconyOpen)setBalconyView(false)
-        hover(null);choose(id);dialog.current?.close()
-        audioEngine.playSfx('curtain')
-        toggleBalcony()
-        return
-      }
+      if(id==='left_curtain'){changeBalconyDoor();return}
       if(screen.active||(id&&isSetup(id)))return
       hover(null);choose(id);dialog.current?.close()
       screen.open(id)
@@ -160,7 +172,7 @@ function App(){
     if(!job||!id)return
     if(cleaning&&papers.includes(id as Paper)){collect(id as Paper);return}
     if(id===job.id){
-      if(id==='switch_room')setRoomLightOn(true)
+      if(id==='switch_room'){setRoomLightOn(true);audioEngine.playSfx('switch')}
       send({type:id==='switch_room'?'ROOM_ON':id==='switch_laptop'?'LAPTOP_ON':'BANK_ON'})
     }else if(id.startsWith('switch_')||id==='rgb_pad'||lookup(id).info)setHint(job.hint)
   }
@@ -170,7 +182,9 @@ function App(){
     dialog.current?.showModal()
   }
   function replay(){
+    setRoomFocus(null)
     setBalconyView(false)
+    setWindowView(false)
     setRoomView(false)
     dialog.current?.close();choose(null);hover(null);showLabels(false);changePage(0)
     send({type:'REPLAY_SETUP'})
@@ -204,7 +218,13 @@ function App(){
     function escape(e:KeyboardEvent){
       if(document.querySelector('.design-screen[open],.app-screen[open],.inspector[open],.utility-panel[open]'))return
       if(e.repeat&&(e.key==='Enter'||e.key===' ')&&main.current?.classList.contains('boot'))e.preventDefault()
-      if(e.key==='Escape'&&!dialog.current?.open){setBalconyView(false);setRoomView(false);choose(null);hover(null);showLabels(false);setHint('')}
+      if(e.key==='Escape'&&!dialog.current?.open){
+        const view=main.current?.dataset
+        if(view?.roomFocus){setRoomFocus(null);return}
+        if(view?.balconyView==='true'){setBalconyView(false);return}
+        if(view?.windowView==='true'){setWindowView(false);return}
+        setRoomView(false);choose(null);hover(null);showLabels(false);setHint('')
+      }
     }
     window.addEventListener('keydown',escape)
     return ()=>{window.removeEventListener('keydown',escape);for(const anim of activeFlights)anim.cancel()}
@@ -229,33 +249,39 @@ function App(){
   return <main ref={main} className={(webgl?'live':'still')+(explore?'':' boot')}
     data-bottle-inspection={webgl&&screen.utility==='water_bottle'||undefined} data-story={screen.story??undefined} data-display={screen.display??undefined}
     data-poster={screen.posterFocus??undefined}
-    data-room-view={roomView} data-zone={screen.zone} data-shelves={screen.shelvesOpen}
+    data-room-view={roomView} data-room-focus={roomFocus??undefined} data-zone={screen.zone} data-shelves={screen.shelvesOpen}
     data-screen={screen.mode} data-phase={phase} data-bank={state.bank}
     data-mood={saved.preferences.lighting} data-room-light={effectiveRoomLight} data-lamp-on={saved.preferences.lampOn}
     data-right-curtain={saved.preferences.rightCurtainOpen?'open':'closed'}
-    data-balcony-view={balconyView} data-balcony={saved.preferences.balconyOpen?'open':'closed'}
+    data-window-view={windowView} data-balcony-view={balconyView} data-balcony={saved.preferences.balconyOpen?'open':'closed'}
     data-weather={weather.condition} data-day-phase={weather.dayPhase}
     data-reduced={reduced} data-ready={ready} data-lit={lit.room}>
     {explore&&<>
       <header><h1>MURY <span>/ DESK ARCHIVE</span></h1>
         <div className="edition">
-          {webgl&&!balconyView&&<button type="button" className="balcony-toggle room-view-toggle" aria-pressed={roomView}
-            onClick={()=>{hover(null);choose(null);setRoomView(v=>!v)}}>{roomView?'Sit at desk':'Stand up'}</button>}
-          <button className="balcony-toggle" aria-pressed={saved.preferences.balconyOpen} onClick={()=>locate('left_curtain')}>
+          {webgl&&!balconyView&&!windowView&&<button type="button" className="balcony-toggle room-view-toggle" aria-pressed={roomView}
+            onClick={()=>{hover(null);choose(null);setRoomFocus(null);setRoomView(v=>!v)}}>{roomView?'Sit at desk':'Stand up'}</button>}
+          <button className="balcony-toggle" aria-pressed={saved.preferences.balconyOpen} onClick={changeBalconyDoor}>
             {saved.preferences.balconyOpen?'Close balcony ↙':'Open balcony ↗'}
           </button>
           {webgl&&saved.preferences.balconyOpen&&<button type="button" className="balcony-toggle room-view-toggle"
-            aria-pressed={balconyView} onClick={()=>{hover(null);choose(null);setBalconyView(v=>!v)}}>{balconyView?'Back inside':'Balcony view'}</button>}
+            aria-pressed={balconyView} onClick={()=>{if(balconyView)setBalconyView(false);else enterBalcony()}}>{balconyView?'Back inside':'Balcony view'}</button>}
+          {webgl&&!balconyView&&<button type="button" className="balcony-toggle room-view-toggle"
+            aria-pressed={windowView} onClick={()=>{if(windowView)setWindowView(false);else enterWindowView()}}>{windowView?'Back from window':'Window view'}</button>}
+          {windowView&&<button type="button" className="balcony-toggle room-view-toggle"
+            aria-pressed={saved.preferences.rightCurtainOpen} onClick={()=>locate('right_curtain')}>
+            {saved.preferences.rightCurtainOpen?'Close window curtain':'Open window curtain'}
+          </button>}
           VOL. 01 <b className={state.stamp?'stamp':''}>{state.stamp?'COMPLETE':'EXPLORE THE DESK'}</b>
         </div>
       </header>
-      {!roomView&&<Title/>}
+      {!roomView&&!windowView&&!balconyView&&<Title/>}
     </>}
     {screen.story&&<PrintField id={screen.story}/>}
     {webgl&&screen.utility==='water_bottle'&&<PrintField id="water_bottle"/>}
     <section className={'stage'+(hovered?' targeting':'')} aria-label="Mitadru’s desk">
       {webgl?<Recovery fail={fail}><Suspense fallback={null}>
-        <Stage screen={screen} roomView={roomView} balconyView={balconyView} state={state} mood={MOOD_MAP[saved.preferences.lighting]}
+        <Stage screen={screen} roomView={roomView&&!windowView} roomFocus={roomFocus} focusRoom={setRoomFocus} balconyView={balconyView} enterBalcony={enterBalcony} windowView={windowView} enterWindow={enterWindowView} state={state} mood={MOOD_MAP[saved.preferences.lighting]}
           brightness={saved.preferences.rgbIntensity} roomLightOn={saved.preferences.roomLightOn} lampOn={saved.preferences.lampOn}
           rightCurtainOpen={saved.preferences.rightCurtainOpen} balconyOpen={saved.preferences.balconyOpen}
           speakerPlaying={audio.actualPlaying} speakerVolume={audio.volume} weather={weather} onVolumeSave={setMusicVolume}
@@ -277,7 +303,7 @@ function App(){
         style={{left:points.chair.x,top:points.chair.y}}>Sit here</span>}
       {webgl&&cleaning&&points.waste_bin&&<span className="waste-cue" data-waste-opening
         style={{left:points.waste_bin.x,top:points.waste_bin.y}} aria-hidden="true">BIN</span>}
-      {webgl&&explore&&!roomView&&!balconyView&&visible.map(({id,label,number})=>{
+      {webgl&&explore&&!roomView&&!balconyView&&!windowView&&visible.map(({id,label,number})=>{
         const point=points[id]
         if(!point)return null
         const enabled=labels||active===id
@@ -307,18 +333,18 @@ function App(){
     </div>}
     {!explore&&phase!=='loading'&&<button className="skip" onClick={()=>send({type:'SKIP_SETUP'})}>Skip setup ↗</button>}
     {explore&&<>
-    {!roomView&&!balconyView&&<div className="shortcuts" aria-label="Display shortcuts">
+    {!roomView&&!balconyView&&!windowView&&<div className="shortcuts" aria-label="Display shortcuts">
       {visible.slice(0,4).map(t=><button key={t.id} data-shortcut={t.id} onClick={()=>locate(t.id)}>{t.number} / {t.info}</button>)}
     </div>}
     <footer>
       <div className="readout" role="status" data-selection={active??''}>
         {item?<><b>{item.number}</b><strong>{item.label}</strong><code>{hintLabel(item.id)}</code></>:
-          <><b>+</b><strong>{balconyView?'Bengaluru balcony':roomView?'Explore the room':webgl?'Explore the desk':'Static preview'}</strong><code>19 objects</code></>}
+          <><b>+</b><strong>{balconyView?'Bengaluru balcony':windowView?'Window view':roomView?'Explore the room':webgl?'Explore the desk':'Static preview'}</strong><code>19 objects</code></>}
       </div>
       <div className="controls">
         <button onClick={replay}>Replay setup</button>
         {webgl&&<button className="toggle labels" aria-pressed={labels} onClick={()=>showLabels(!labels)}>Labels</button>}
-        {!roomView&&!balconyView&&<button data-next="true" className="index" onClick={open}>Object index <span>↗</span></button>}
+        {!roomView&&!balconyView&&!windowView&&<button data-next="true" className="index" onClick={open}>Object index <span>↗</span></button>}
       </div>
     </footer>
     <dialog ref={dialog} aria-labelledby="idx" onClick={e=>{if(e.target===dialog.current) dialog.current.close()}}>

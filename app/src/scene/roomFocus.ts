@@ -1,0 +1,123 @@
+import * as T from 'three'
+import {editorialPrints,type EditorialPrint} from './editorialWall'
+
+export type RoomFocus='tv'|'console'|'minibar'|EditorialPrint
+export {editorialPrints}
+export const roomFocusLabels={
+  tv:'Television',console:'PS5',minibar:'Minibar',
+  room_poster_01:'Afterimage',room_poster_02:'Blue Hour',room_poster_03:'Counterform',
+  room_poster_04:'Field Notes',room_poster_05:'Soft Circuit',room_poster_06:'No. 06',
+} satisfies Record<RoomFocus,string>
+export const isRoomPoster=(id:RoomFocus|null):id is EditorialPrint=>!!id&&id.startsWith('room_poster_')
+
+type Extent=[number,number]
+const mounts={
+  tv:'media_tv_replaceable',console:'media_console_replaceable',minibar:'lounge_minibar',
+} as const
+const blockers=['gaming_chair','two_seat_linen_sofa','desk','interior rear wall'] as const
+const front=new T.Vector3(0,0,1),right=new T.Vector3(1,0,0)
+const corners=(min:T.Vector3,max:T.Vector3)=>
+  Array.from({length:8},(_,i)=>new T.Vector3(i&1?max.x:min.x,i&2?max.y:min.y,i&4?max.z:min.z))
+
+function drawn(node:T.Object3D|null){
+  for(let o=node;o;o=o.parent)if(!o.visible)return false
+  return true
+}
+function plateSize(node:T.Object3D){
+  return node.userData.extent as Extent|undefined
+}
+
+export function createRoomFocusPicker(root:T.Object3D){
+  const models=(Object.entries(mounts) as [keyof typeof mounts,string][])
+    .flatMap(([id,name])=>{
+      const node=root.getObjectByName(name)
+      return node?[{id,node}]:[]
+    })
+  const paper=editorialPrints.flatMap(([id])=>{
+    const node=root.getObjectByName(id)
+    const extent=node&&plateSize(node)
+    return node&&extent?[{id,node,extent}]:[]
+  })
+  const occluders=blockers.flatMap(name=>{
+    const node=root.getObjectByName(name)
+    return node?[node]:[]
+  })
+  const plane=new T.Plane(),normal=new T.Vector3(),centre=new T.Vector3(),intersection=new T.Vector3()
+  return (ray:T.Raycaster):RoomFocus|null=>{
+    let id:RoomFocus|null=null
+    let distance=Infinity
+    for(const record of models){
+      if(!drawn(record.node))continue
+      const hit=ray.intersectObject(record.node,true).find(h=>drawn(h.object))
+      if(hit&&hit.distance<distance){distance=hit.distance;id=record.id}
+    }
+    for(const record of paper){
+      const {node,extent}=record
+      if(!drawn(node))continue
+      node.getWorldPosition(centre)
+      normal.copy(front).transformDirection(node.matrixWorld)
+      if(normal.dot(ray.ray.direction)>=0)continue
+      plane.setFromNormalAndCoplanarPoint(normal,centre)
+      if(!ray.ray.intersectPlane(plane,intersection))continue
+      const t=intersection.distanceTo(ray.ray.origin)
+      if(t<ray.near||t>ray.far||t>=distance)continue
+      node.worldToLocal(intersection)
+      if(Math.abs(intersection.x)>extent[0]/2+.009||Math.abs(intersection.y)>extent[1]/2+.009)continue
+      id=record.id;distance=t
+    }
+    if(!id)return null
+    const far=ray.far
+    ray.far=Math.max(ray.near,distance-.012)
+    try{
+      if(ray.intersectObjects(occluders,true).some(h=>drawn(h.object)))return null
+    }finally{ray.far=far}
+    return id
+  }
+}
+
+/** Endpoints use real model/print bounds, including clearance for the swinging minibar door. */
+export function setRoomFocus(camera:T.PerspectiveCamera,root:T.Object3D,id:RoomFocus,w:number,h:number){
+  if(!w||!h)return false
+  const node=root.getObjectByName(
+    id==='tv'?'media_tv_screen':id==='console'?mounts.console:id==='minibar'?mounts.minibar:id,
+  )
+  if(!node)return false
+  node.updateWorldMatrix(true,true)
+  const centre=node.getWorldPosition(new T.Vector3())
+  const normal=front.clone().transformDirection(node.matrixWorld)
+  const tangent=right.clone().transformDirection(node.matrixWorld)
+  let positions:T.Vector3[],distance:number,side=0,lift=0
+  const extent=plateSize(node)
+  if(extent){
+    distance=id==='tv'?1.70:.77
+    const [x,y]=extent.map(v=>v*.51)
+    positions=[[-x,-y],[x,-y],[x,y],[-x,y]].map(([a,b])=>node.localToWorld(new T.Vector3(a,b,0)))
+  }else if(id==='minibar'){
+    centre.copy(node.localToWorld(new T.Vector3(-.06,.44,.09)))
+    positions=corners(new T.Vector3(-.46,.006,-.225),new T.Vector3(.41,.905,.61)).map(v=>node.localToWorld(v))
+    distance=1.46;side=.16;lift=.19
+  }else{
+    const bounds=new T.Box3().setFromObject(node)
+    if(bounds.isEmpty())return false
+    bounds.getCenter(centre)
+    positions=corners(bounds.min,bounds.max)
+    distance=.62;side=-.18;lift=.10
+  }
+  camera.up.set(0,1,0)
+  camera.aspect=w/h
+  camera.position.copy(centre).addScaledVector(normal,distance).addScaledVector(tangent,side)
+  camera.position.y+=lift
+  camera.lookAt(centre)
+  camera.clearViewOffset()
+  camera.fov=45
+  camera.updateProjectionMatrix()
+  camera.updateMatrixWorld()
+  let gain=0
+  for(const point of positions){
+    point.project(camera)
+    gain=Math.max(gain,Math.abs(point.x)/.78,Math.abs(point.y)/.67)
+  }
+  camera.fov=T.MathUtils.clamp(T.MathUtils.radToDeg(2*Math.atan(Math.tan(Math.PI/8)*gain)),22,88)
+  camera.updateProjectionMatrix()
+  return true
+}

@@ -87,7 +87,7 @@ function consoleDevice(k:Kit,node:T.Group){
   const edge=finish(mat('#20242d',.28,.08),'Polished inset front spine')
   const voidMat=finish(mat('#06070a',.94),'Deep vent gaps and disc opening')
   const metal=finish(mat('#727d87',.47,.56),'Brushed port rims and contacts')
-  const light=finish(new T.MeshBasicMaterial({color:'#6b93cd',toneMapped:false}),'Recessed console status light')
+  const light=finish(new T.MeshBasicMaterial({color:'#35496d',toneMapped:false}),'Recessed console status light')
   const p=parts(k,node)
   // Thin foot and core step back from all four flared cover edges.
   p.add(rounded(.095,.009,.194,.004),[0,.0045,-.006],inner)
@@ -198,16 +198,30 @@ function controller(k:Kit,node:T.Group){
 
 function idleScreen(){
   return paint(768,432,c=>{
-    const grad=c.createLinearGradient(44,0,710,432)
-    grad.addColorStop(0,'#111923');grad.addColorStop(.48,'#0d131d');grad.addColorStop(1,'#060b14')
-    c.fillStyle=grad;c.fillRect(0,0,768,432)
-    c.strokeStyle='#b6c8e817';c.lineWidth=1.1
-    c.strokeRect(24,22,720,388)
-    c.strokeStyle='#9fb2dc16'
-    c.beginPath();c.moveTo(570,0);c.lineTo(754,184);c.stroke()
-    c.fillStyle='#a7b8cf';c.font='600 15px system-ui,sans-serif';c.textAlign='left';c.fillText('HDMI 1',49,58)
-    c.fillStyle='#aeb9cc';c.font='600 20px system-ui,sans-serif';c.textAlign='center';c.fillText('No signal',384,214)
-    c.fillStyle='#71859a';c.font='13px system-ui,sans-serif';c.fillText('Waiting for input',384,240)
+    const g=c.createLinearGradient(40,0,744,432)
+    g.addColorStop(0,'#1d2539');g.addColorStop(.54,'#121824');g.addColorStop(1,'#020913')
+    c.fillStyle=g;c.fillRect(0,0,768,432)
+    c.strokeStyle='#ccd9f62b';c.lineWidth=1
+    for(let y=43;y<417;y+=37){c.beginPath();c.moveTo(26,y);c.lineTo(742,y);c.stroke()}
+    for(let x=26;x<743;x+=42){c.beginPath();c.moveTo(x,43);c.lineTo(x,417);c.stroke()}
+    c.save()
+    c.translate(583,229);c.rotate(-.27)
+    for(let i=0;i<11;i++){
+      c.lineWidth=i%3===0?4:1
+      c.strokeStyle=i%3===0?'#f6a8c7':'#b994c7'
+      c.beginPath();c.ellipse(0,0,132-i*7,63-i*3,0,0,Math.PI*2);c.stroke()
+    }
+    c.fillStyle='#dcef8a';c.beginPath();c.arc(108,-38,6,0,Math.PI*2);c.fill();c.restore()
+    c.fillStyle='#dcef8a';c.fillRect(28,25,10,10)
+    c.fillStyle='#eee8da';c.font='700 16px monospace';c.fillText('MURY / DESK ARCHIVE',50,35)
+    c.fillStyle='#dcef8a';c.textAlign='right';c.fillText('STUDIO CHANNEL 01',740,35);c.textAlign='left'
+    c.fillStyle='#eee8da';c.font='italic 700 83px Georgia'
+    c.fillText('After',48,186);c.fillText('Hours.',50,266)
+    c.fillStyle='#dcef8a';c.font='700 17px monospace';c.fillText('ROOM STUDY / 01',53,307)
+    c.fillStyle='#c1ccdf';c.font='15px monospace';c.fillText('DESIGN · OBJECTS · ATMOSPHERE',53,334)
+    c.fillStyle='#0f1520';c.fillRect(25,366,718,51)
+    c.fillStyle='#eee8da';c.font='700 15px monospace';c.fillText('ARCHIVE DISPLAY',49,398)
+    c.fillStyle='#a2b1ca';c.textAlign='right';c.fillText('EDITORIAL STILL',717,398)
   })
 }
 
@@ -249,7 +263,7 @@ export function addMediaSetup(k:Kit,parent:T.Object3D){
   const screen=k.graphic(tv,[0,0,.0147],width,height,idleScreen())
   screen.name='media_tv_screen'
   screen.material.toneMapped=false
-  screen.userData.input='hdmi-idle'
+  screen.userData.input='archive-channel'
   screen.userData.extent=[width,height]
   screen.userData.normal=[0,0,1]
   const glass=new T.MeshPhysicalMaterial({color:'#212b40',roughness:.19,clearcoat:.46,clearcoatRoughness:.25,transparent:true,opacity:.075,depthWrite:false})

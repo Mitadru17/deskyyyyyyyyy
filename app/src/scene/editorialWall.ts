@@ -2,6 +2,16 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { paint, randomSequence } from '../textures'
 
+export const editorialPrints=[
+  ['room_poster_01','Afterimage'],
+  ['room_poster_02','Blue Hour'],
+  ['room_poster_03','Counterform'],
+  ['room_poster_04','Field Notes'],
+  ['room_poster_05','Soft Circuit'],
+  ['room_poster_06','No. 06'],
+] as const
+export type EditorialPrint=typeof editorialPrints[number][0]
+
 const W=280,H=368,GAP=8,STRIDE_X=W+GAP*2,STRIDE_Y=H+GAP*2
 const ATLAS_W=STRIDE_X*3,ATLAS_H=STRIDE_Y*2
 const prints=[
@@ -96,7 +106,8 @@ function artwork(c:CanvasRenderingContext2D,index:number){
   }
 }
 
-// Decorative prints on both interior wall faces. No IDs, fit bounds, or hit targets.
+// Keep artworks on a two-draw-call atlas. Invisible transforms identify the exact
+// paper planes for gallery navigation without individual rendered proxy meshes.
 export function addEditorialWall(wall:T.Group){
   const group=new T.Group()
   group.name='studio_editorial_prints'
@@ -118,6 +129,13 @@ export function addEditorialWall(wall:T.Group){
   const art:T.BufferGeometry[]=[],frames:T.BufferGeometry[]=[]
   for(let i=0;i<placements.length;i++){
     const [x,y,z,w,rotation]=placements[i], side=i>=4, h=w*H/W
+    const marker=new T.Object3D()
+    marker.name=editorialPrints[i][0]
+    marker.position.set(x+(side?.008:0),y,z+(side?0:.008))
+    if(side)marker.rotation.y=rotation
+    else marker.rotation.z=rotation
+    marker.userData.extent=[w,h]
+    group.add(marker)
     const orient=(g:T.BufferGeometry,depth:number)=>{
       if(side)g.rotateY(rotation)
       else g.rotateZ(rotation)

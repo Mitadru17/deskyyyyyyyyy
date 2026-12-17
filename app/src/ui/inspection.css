@@ -113,3 +113,28 @@ main[data-reduced=true] :is(.print-field,.inspector *){animation:none}
 @media(max-aspect-ratio:1/1) and (min-height:541px){
   .bottle-print{--spot:50%;--axis:44dvh;--circle:min(72vw,42dvh)}
 }
+.bottle-print-title{position:absolute;left:max(6vw,24px);top:7dvh;z-index:1;color:#d7fff0;opacity:.88}
+.bottle-print-title span{display:block;font:700 11px/1.1 Consolas,monospace;letter-spacing:.22em;margin-bottom:8px}
+.bottle-print-title strong{display:block;font:normal clamp(32px,7vw,116px)/.85 Impact,'Arial Black',sans-serif;letter-spacing:-.035em}
+.typing-test{position:absolute;z-index:2;bottom:max(var(--bottom),18px);left:var(--margin);width:min(40vw,450px);padding:10px 12px;background:var(--inked);color:var(--story);box-shadow:4px 4px 0 var(--wash);font:700 12px/1.25 Consolas,monospace}
+.typing-title,.typing-controls{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-bottom:6px}
+.typing-title output{color:var(--accent);font-size:22px;font-variant-numeric:tabular-nums}
+.typing-title output small{font-size:10px}
+.typing-controls input{min-width:0;flex:1;padding:8px;color:var(--inked);background:var(--story);font:700 16px/1.15 Consolas,monospace}
+.inspector .typing-controls button{padding:6px 10px;min-height:36px;background:var(--accent);color:var(--inked);font-size:12px}
+main[data-story=keyboard] .story-notes{top:39%}
+@media(max-aspect-ratio:1/1) and (min-height:541px){
+  .typing-test{left:var(--margin);right:var(--margin);width:auto;bottom:calc(var(--bottom) + 56px)}
+  main[data-story=keyboard] .story-notes{top:0}
+  main[data-story=keyboard] .story-notes h2{top:55%;font-size:min(10vw,5dvh)}
+  main[data-story=keyboard] .story-notes p{display:none}
+  .bottle-print-title{left:5vw;top:max(10dvh,64px)}
+}
+.bottle-print .track-tape{background:#bce8dc;color:#132827}
+.typing-test small{color:var(--story)}
+@media(min-aspect-ratio:1/1) and (min-height:541px){
+  main[data-story=keyboard] .story-notes{top:43%}
+  main[data-story=keyboard] .story-kind{margin-bottom:2.4dvh}
+  main[data-story=keyboard] .story-notes h2{font-size:min(7.9vw,12dvh)}
+  main[data-story=keyboard] .story-notes p{margin-top:2dvh}
+}

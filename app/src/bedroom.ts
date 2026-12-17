@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {group,type Kit,type Vec} from './kit'
-import {paint} from './textures'
+import {paint,randomSequence} from './textures'
 
 export const BED_CENTER:Vec=[2.68,-.74,2.72]
 
@@ -14,7 +14,17 @@ export function addBedroom(k:Kit,room:T.Group){
     item.userData.decoration=true
     return item
   }
-  const ceiling=new T.MeshStandardMaterial({color:'#696873',roughness:.93,envMapIntensity:.24})
+  const plaster=paint(128,128,c=>{
+    const rng=randomSequence(523)
+    c.fillStyle='#c6c3bf';c.fillRect(0,0,128,128)
+    for(let n=0;n<1150;n++){
+      const value=160+Math.round(rng()*60)
+      c.fillStyle=`rgba(${value},${value},${value},.16)`
+      c.fillRect(rng()*128,rng()*128,.7+rng()*2,.7+rng()*2)
+    }
+  })
+  plaster.wrapS=plaster.wrapT=T.RepeatWrapping;plaster.repeat.set(14,12)
+  const ceiling=new T.MeshStandardMaterial({color:'#79757b',map:plaster,bumpMap:plaster,bumpScale:.0012,roughness:.96,envMapIntensity:.21})
   shellBox([.105,2.17,2.08],[7.25,.10,5.18],ceiling).name='interior plaster ceiling'
   // Continue the plaster in the optional wide room cutaway, never in the normal room.
   const cap=shellBox([.105,2.17,5.554],[7.25,.10,1.77],ceiling)
@@ -28,11 +38,15 @@ export function addBedroom(k:Kit,room:T.Group){
   const ac=group(room,'room_wall_ac',[3.558,1.64,.54]);ac.rotation.y=-Math.PI/2
   box(ac,[0,-.01,0],[.880,.260,.095],'#6b6b75',.026)
   box(ac,[0,.012,.045],[.864,.230,.107],'#c7c3bb',.038).name='matte rounded split AC fascia'
+  box(ac,[0,.077,.100],[.782,.003,.002],'#8c8b91',.001).name='service lid seam'
+  box(ac,[.326,.036,.102],[.094,.026,.004],'#777c83',.003).name='smoked indicator recess'
   box(ac,[0,-.066,.103],[.737,.043,.014],'#3d3f46',.008).name='recessed AC exhaust'
   const louvers=group(ac,'room_ac_louvers',[0,-.066,.111])
   louvers.rotation.x=.06
   for(let i=0;i<3;i++)box(louvers,[0,-.015+i*.015,0],[.718,.0035,.018],'#7a7881',.001)
-  for(let j=0;j<10;j++)box(ac,[-.383+j*.084,.127,.049],[.064,.002,.050],'#77747b')
+  box(ac,[0,.128,.036],[.773,.006,.065],'#85848a',.003).name='filter intake inset'
+  for(let j=0;j<14;j++)box(ac,[-.359+j*.055,.132,.036],[.039,.002,.046],'#66646b')
+  for(const x of [-.428,.428])box(ac,[x,.011,.049],[.004,.149,.077],'#8d8a89',.001)
   const indicator=new T.MeshStandardMaterial({color:'#7b987f',emissive:'#52885f',emissiveIntensity:.28,roughness:.7})
   const led=box(ac,[.345,.037,.102],[.014,.005,.003],indicator,.001)
   led.name='room_ac_indicator';led.visible=false
@@ -81,6 +95,14 @@ export function addBedroom(k:Kit,room:T.Group){
     })
     cord(bed,points,.00125,'#777d87')
   }
+  const runner=new T.PlaneGeometry(1,1,32,16),rp=runner.attributes.position
+  for(let i=0;i<rp.count;i++){
+    const u=rp.getX(i)*1.72,v=.08+(rp.getY(i)+.5)*.23
+    const [x,y,z]=quiltPoint(u,v)
+    rp.setXYZ(i,x+.008*Math.sin(v*52),y+.009+.008*Math.cos(u*13+v*26),z)
+  }
+  runner.computeVertexNormals()
+  mesh(bed,runner,[0,0,0],fabric('#77666a')).name='folded woven bed runner'
   const coverHem:Vec[]=Array.from({length:25},(_,i)=>{
     const [x,y,z]=quiltPoint(-1+i/12,.988);return [x,y+.002,z]
   })
@@ -98,6 +120,14 @@ export function addBedroom(k:Kit,room:T.Group){
     mesh(pillow,geo,[0,0,0],material)
     cord(pillow,[[-sx*.46,.002,-sz*.38],[-sx*.42,.004,-sz*.47],[sx*.42,.004,-sz*.47],[sx*.46,.002,-sz*.38]],.0017,seam)
   }
-  for(const item of [bed,ac])item.traverse(node=>{node.userData.roomExtent=true;node.userData.decoration=true})
+  const table=group(room,'bedside_walnut_table',[3.455,-.74,3.53])
+  box(table,[0,.216,0],[.29,.283,.366],wood,.014)
+  box(table,[0,.300,-.184],[.242,.114,.011],'#57474a',.005)
+  box(table,[0,.307,-.194],[.090,.010,.011],'#9e8c7e',.003)
+  for(const x of [-.107,.107])for(const z of [-.134,.134])box(table,[x,.043,z],[.032,.086,.032],'#453c3b',.006)
+  box(table,[-.027,.372,.024],[.122,.017,.176],'#444957',.003).rotation.y=.10
+  box(table,[-.027,.378,.024],[.111,.006,.166],'#ac9e89',.002).rotation.y=.10
+  k.cyl(table,[.071,.389,-.089],.026,.048,'#736264',20)
+  for(const item of [bed,ac,table])item.traverse(node=>{node.userData.roomExtent=true;node.userData.decoration=true})
   return bed
 }

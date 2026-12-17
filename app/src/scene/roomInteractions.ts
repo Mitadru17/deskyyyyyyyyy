@@ -1,15 +1,18 @@
 import * as T from 'three'
 import {minibarHit,toggleMinibar} from './minibar'
+import {mountAirflow} from './airflow'
 
-export type RoomAction='fridge'|'pillow'|'tv'|'ac'
+export type RoomAction='fridge'|'pillow'|'tv'|'console'|'ac'
 export type RoomSettings=Record<RoomAction,boolean>
-export const roomDefaults:RoomSettings={fridge:false,pillow:false,tv:true,ac:false}
+export const roomDefaults:RoomSettings={fridge:false,pillow:false,tv:true,console:false,ac:false}
 
 export function createRoomInteractions(root:T.Object3D){
   const pillow=root.getObjectByName('room_sofa_accent_cushion')
   const tv=root.getObjectByName('media_tv_replaceable')
   const screen=root.getObjectByName('media_tv_screen')
+  const consoleLed=root.getObjectByName('Recessed console status light')
   const ac=root.getObjectByName('room_wall_ac')
+  const breeze=ac?mountAirflow(ac):null
   const light=root.getObjectByName('room_ac_indicator')
   const louvers=root.getObjectByName('room_ac_louvers')
   const state={...roomDefaults}
@@ -27,10 +30,12 @@ export function createRoomInteractions(root:T.Object3D){
   function toggle(id:RoomAction){
     state[id]=id==='fridge'?toggleMinibar(root):!state[id]
     if(id==='tv'&&screen)screen.visible=state.tv
+    if(id==='console'&&consoleLed instanceof T.Mesh&&consoleLed.material instanceof T.MeshBasicMaterial)
+      consoleLed.material.color.set(state.console?'#84b4ff':'#35496d')
     if(id==='ac'&&light)light.visible=state.ac
     return {...state}
   }
-  function update(now:number,reduced:boolean){
+  function update(now:number,reduced:boolean,camera?:T.Camera,idle=true){
     const old=last;last=now
     const dt=Math.max(0,Math.min(52,now-old||16))
     const step=reduced?1:1-Math.exp(-dt/105)
@@ -39,13 +44,16 @@ export function createRoomInteractions(root:T.Object3D){
     const dirty=a!==acAmount||s!==cushionAmount
     acAmount=a;cushionAmount=s
     if(pillow&&homes&&dirty){
-      pillow.position.copy(homes).add(new T.Vector3(.34*s,.065*Math.sin(s*Math.PI),-.07*s))
-      pillow.rotation.z=tilt+.48*s
-      pillow.rotation.x=-.25+.14*s
+      if(!pillow.userData.floorArranged){
+        pillow.position.copy(homes).add(new T.Vector3(.34*s,.065*Math.sin(s*Math.PI),-.07*s))
+        pillow.rotation.z=tilt+.48*s
+        pillow.rotation.x=-.25+.14*s
+      }
       if(fabric&&linen)fabric.color.copy(linen).lerp(accent,s)
     }
     if(louvers&&dirty)louvers.rotation.x=T.MathUtils.lerp(.06,-.36,a)
-    return a!==Number(state.ac)||s!==Number(state.pillow)
+    const airMoving=breeze?.(now,a,reduced||!idle,camera)??false
+    return {moving:a!==Number(state.ac)||s!==Number(state.pillow),airMoving}
   }
   return {pick,toggle,update}
 }

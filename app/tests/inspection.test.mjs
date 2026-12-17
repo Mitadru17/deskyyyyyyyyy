@@ -80,7 +80,7 @@ test('Gate 5 / prop studies',async t=>{
       if(m.type()==='warning')warnings.add(m.text())
     })
     await p.goto((source?dev:server).resolvedUrls.local[0]+(still?'?fallback':''))
-    await p.waitForSelector('main[data-phase='+(reduced?'seat_ready':'blackout')+']')
+    await p.waitForSelector('main[data-phase='+(reduced?'room_ready':'blackout')+']')
     assert.equal(await p.locator('button.index,.inspector').count(),0)
     await p.locator('.skip').click()
     await p.waitForSelector('main[data-phase=explore]')

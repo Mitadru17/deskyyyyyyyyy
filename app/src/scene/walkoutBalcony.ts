@@ -79,20 +79,29 @@ export function addWalkoutBalcony(k:Kit,wall:T.Group){
   const door=object('left_curtain',wall,[mid,ctr,.047],[.20,.035,.038])
   const leftPanels=group(door,'balcony_sliding_door',[0,0,0])
   leftPanels.userData.excludeFit=true
-  const wood=new T.MeshStandardMaterial({color:'#7a5545',roughness:.78,map:paint(96,256,c=>{
-    c.fillStyle='#eaded5';c.fillRect(0,0,96,256)
-    for(let i=0;i<89;i++){
-      const x=(i*37)%96
-      c.strokeStyle=i%5?'rgba(67,38,22,.07)':'rgba(67,38,22,.20)'
-      c.beginPath();c.moveTo(x,0);c.bezierCurveTo(x+Math.sin(i)*4,80,x+Math.cos(i)*4,172,x,256);c.stroke()
-    }
-  })})
-  box(leftPanels,[0,0,0],[width+.052,1.72,.042],wood,.005).name='solid opaque timber door'
-  for(const x of [-width/2+.008,width/2-.008])box(leftPanels,[x,0,.024],[.049,1.702,.008],'#533a30',.003)
-  for(const y of [-.829,.829])box(leftPanels,[0,y,.023],[width-.061,.047,.009],'#533a30',.003)
-  for(const y of [-.42,0,.42])box(leftPanels,[0,y,.023],[width-.065,.008,.003],'#634337',.001)
-  box(leftPanels,[width/2-.08,.035,.023],[.044,.145,.008],'#4b352d',.003)
-  box(leftPanels,[width/2-.078,.035,.031],[.017,.121,.017],steel,.003).name='recessed door pull'
+  const stile=new T.MeshStandardMaterial({color:'#383a38',roughness:.42,metalness:.49})
+  const gasket=new T.MeshStandardMaterial({color:'#161b1d',roughness:.88})
+  const glass=new T.MeshPhysicalMaterial({
+    color:'#b9d2cc', roughness:.19, metalness:.09, transparent:true, opacity:.19,
+    side:T.DoubleSide, depthWrite:false, clearcoat:.35, clearcoatRoughness:.28,
+  })
+  const pane=new T.Mesh(new T.PlaneGeometry(width-.021,1.628),glass)
+  pane.name='balcony_glass_pane';pane.renderOrder=2
+  leftPanels.add(pane)
+  const edge=width/2+.016
+  for(const x of [-edge,edge]){
+    box(leftPanels,[x,0,0],[.048,1.724,.058],stile,.003).name='balcony_aluminium_stile'
+    box(leftPanels,[x-Math.sign(x)*.025,0,.007],[.007,1.632,.015],gasket,.001)
+  }
+  for(const y of [-.835,.835]){
+    box(leftPanels,[0,y,0],[width+.079,.054,.058],stile,.003)
+    box(leftPanels,[0,y-Math.sign(y)*.029,.007],[width-.013,.007,.015],gasket,.001)
+  }
+  const handleX=edge-.008
+  for(const side of [-1,1]){
+    for(const y of [-.076,.105])box(leftPanels,[handleX,y,side*.035],[.020,.020,.028],steel,.004)
+    box(leftPanels,[handleX,.014,side*.049],[.016,.203,.016],steel,.005).name='balcony_glass_pull'
+  }
   const track=box(door,[-width/2-.04,.887,-.001],[2*width+.23,.023,.039],steel,.003)
   track.name='balcony_sliding_track';track.userData.excludeFit=true
   for(const x of [-width*1.53,-width,-width/2,.04,width/2])box(door,[x,.887,.023],[.020,.036,.009],steel,.002).userData.excludeFit=true

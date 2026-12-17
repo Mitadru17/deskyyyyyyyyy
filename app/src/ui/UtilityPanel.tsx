@@ -69,9 +69,10 @@ export function UtilityPanel({utility,bottleLive,lighting,brightness,hydrationMi
       if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(!e.repeat)exit()}
     }}
     onCancel={e=>{e.preventDefault();exit()}}>
+    {bottleLive&&<div className="bottle-return"><button type="button" className="utility-close" onClick={exit}>← Back to desk</button></div>}
     <div className="utility-head">
       <strong>{utility==='clock'?'DESK CLOCK · BENGALURU':utility==='water_bottle'?'WATER BOTTLE · HYDRATION':'RGB PAD · LIGHTING MOOD'}</strong>
-      <button className="utility-close" onClick={exit}>← Desk</button>
+      {!bottleLive&&<button className="utility-close" onClick={exit} aria-label="Back to desk">← Back to desk</button>}
     </div>
     {utility==='water_bottle'?<div className="utility-body" data-testid="hydration-panel">
       <div className="clock-readout" style={{background:'#131d21',color:'#62eaff'}}>

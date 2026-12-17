@@ -3,6 +3,7 @@ import {useFrame,useThree} from '@react-three/fiber'
 import * as T from 'three'
 import type {Focus} from '../state/screen'
 import type {Desk} from '../scene'
+import {bindKeyboardCaps,onKeyMotion} from './keyboardCaps'
 import {inspectionPose,type InspectionId} from './inspectionPose'
 
 // During the handoff erase only the desk pass, exposing the print layout below
@@ -33,6 +34,12 @@ export function InspectionPass({desk,focus,id,reduced}:Props){
   const pass=useMemo(()=>makePass(bottle),[bottle])
   const layers=useMemo(()=>new Map<T.Object3D,number>(),[pose])
   const visual=useRef<T.Object3D|undefined>(undefined)
+  const keyboard=useRef<ReturnType<typeof bindKeyboardCaps>|null>(null)
+  useLayoutEffect(()=>{
+    if(id!=='keyboard')return
+    const detach=onKeyMotion(invalidate)
+    return ()=>{detach();keyboard.current?.reset();keyboard.current=null}
+  },[id,invalidate])
   const travel=useRef({t:0,last:0,done:false,yaw:0,pitch:0,refit:true})
   useLayoutEffect(()=>{
     pose.node.traverse(o=>{layers.set(o,o.layers.mask);o.layers.set(1)})
@@ -75,6 +82,7 @@ export function InspectionPass({desk,focus,id,reduced}:Props){
     const loaded=pose.node.getObjectByName('glb_visual_'+id)
     if(loaded!==visual.current){
       visual.current=loaded
+      if(id==='keyboard'&&loaded)keyboard.current=bindKeyboardCaps(loaded)
       pose.visibleBounds()
       s.refit=true
     }
@@ -84,6 +92,7 @@ export function InspectionPass({desk,focus,id,reduced}:Props){
       s.refit=false
     }
     pose.apply(camera,s.t,s)
+    if(keyboard.current?.update(now,reduced))invalidate()
     // Production GLBs can resolve after the lift starts.
     pose.node.traverse(o=>{if(!layers.has(o)){layers.set(o,o.layers.mask);o.layers.set(1)}})
     const amount=T.MathUtils.smoothstep(s.t,.44,.84)

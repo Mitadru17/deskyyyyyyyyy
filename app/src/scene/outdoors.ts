@@ -57,52 +57,111 @@ function skyPalette(phase: DayPhase, cond: WeatherCondition) {
   }
 }
 
-function drawWindowCanvas(canvas: HTMLCanvasElement, snap: WeatherSnapshot) {
-  const ctx = canvas.getContext('2d')!
-  const w = canvas.width, h = canvas.height
-  const p = skyPalette(snap.dayPhase, snap.condition)
-  const g = ctx.createLinearGradient(0, 0, 0, h)
-  g.addColorStop(0, p.top); g.addColorStop(0.55, p.mid); g.addColorStop(1, p.bot)
-  ctx.fillStyle = g
-  ctx.fillRect(0, 0, w, h)
+function drawExteriorSky(canvas: HTMLCanvasElement, snap: WeatherSnapshot, balcony: boolean) {
+  const ctx = canvas.getContext('2d')!, w=canvas.width, h=canvas.height
+  const p=skyPalette(snap.dayPhase,snap.condition)
+  const night=snap.dayPhase==='night'
+  const wet=snap.condition==='rain'||snap.condition==='heavy_rain'||snap.condition==='thunder'||snap.condition==='fog'
+  const broken=snap.condition==='partly_cloudy'||snap.condition==='overcast'||wet
+  const g=ctx.createLinearGradient(0,0,0,h)
+  g.addColorStop(0,p.top);g.addColorStop(.52,p.mid);g.addColorStop(1,p.bot)
+  ctx.fillStyle=g;ctx.fillRect(0,0,w,h)
 
-  // Sun or moon when clear/partly cloudy
-  if (snap.condition === 'clear' || snap.condition === 'partly_cloudy' || snap.condition === 'unknown') {
-    ctx.save()
-    ctx.fillStyle = snap.dayPhase === 'night' ? '#eef3ff' : '#fff4cf'
-    ctx.globalAlpha = snap.dayPhase === 'night' ? 0.85 : 0.9
-    const cy = snap.dayPhase === 'day' ? 88 : 138
-    ctx.beginPath()
-    ctx.arc(snap.dayPhase === 'night' ? 235 : 95, cy, snap.dayPhase === 'night' ? 16 : 24, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.restore()
+  if (!broken) {
+    const x=w*(night?.75:balcony?.25:.37), y=h*(night?.25:.285)
+    const glow=ctx.createRadialGradient(x,y,0,x,y,w*(night?.075:.24))
+    glow.addColorStop(0,night?'rgba(185,204,243,.27)':'rgba(255,247,209,.45)')
+    glow.addColorStop(1,'rgba(255,247,220,0)')
+    ctx.fillStyle=glow;ctx.fillRect(0,0,w,h)
+    if(night&&!balcony){
+      ctx.fillStyle='rgba(224,235,253,.79)'
+      ctx.beginPath();ctx.arc(x,y,w*.011,0,Math.PI*2);ctx.fill()
+    }
   }
-
-  if (snap.condition === 'rain' || snap.condition === 'heavy_rain' || snap.condition === 'thunder' || snap.condition === 'fog') {
-    ctx.fillStyle = 'rgba(185, 200, 220, 0.22)'
-    ctx.fillRect(0, 0, w, h)
+  // Quiet haze and soft, low-contrast cloud bands. Canvas redraws only when
+  // the phase/condition changes; the night view retains its depth.
+  if(!night||broken)for(let i=0;i<18;i++){
+    const x=w*(Math.sin(i*4.83+(balcony?3:1))*.49+.5),y=h*(.20+(i%6)*.087)
+    const rx=w*(.103+(i%4)*.055), ry=h*(.026+(i%3)*.013)
+    const cloud=ctx.createRadialGradient(0,0,0,0,0,1)
+    const a=(broken?.19:.102)*(i%3===0?.75:1)
+    cloud.addColorStop(0,wet?`rgba(190,203,212,${a})`:`rgba(242,239,224,${a})`)
+    cloud.addColorStop(1,'rgba(238,238,229,0)')
+    ctx.save();ctx.translate(x,y);ctx.scale(rx,ry);ctx.fillStyle=cloud;ctx.fillRect(-1,-1,2,2);ctx.restore()
   }
+  const haze=ctx.createLinearGradient(0,h*.46,0,h)
+  haze.addColorStop(0,'rgba(211,220,221,0)')
+  haze.addColorStop(1,wet?'rgba(211,220,221,.28)':night?'rgba(121,145,177,.08)':'rgba(224,226,212,.19)')
+  ctx.fillStyle=haze;ctx.fillRect(0,h*.46,w,h*.54)
 }
 
-function drawBalconyCanvas(canvas: HTMLCanvasElement, snap: WeatherSnapshot) {
-  const ctx = canvas.getContext('2d')!
-  const w = canvas.width, h = canvas.height
-  const p = skyPalette(snap.dayPhase, snap.condition)
-  const g = ctx.createLinearGradient(0, 0, 0, h)
-  g.addColorStop(0, p.top); g.addColorStop(0.6, p.mid); g.addColorStop(1, p.bot)
-  ctx.fillStyle = g
-  ctx.fillRect(0, 0, w, h)
+function random(seed:number){
+  return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+}
+function texture(bytes:Uint8Array,w:number,h:number,name:string){
+  const out=new T.DataTexture(bytes,w,h)
+  out.name=name
+  out.colorSpace=T.SRGBColorSpace
+  out.generateMipmaps=true;out.minFilter=T.LinearMipmapLinearFilter;out.magFilter=T.LinearFilter
+  out.needsUpdate=true
+  return out
+}
 
-  if (snap.condition === 'rain' || snap.condition === 'heavy_rain' || snap.condition === 'thunder' || snap.condition === 'fog') {
-    ctx.fillStyle = 'rgba(180, 195, 215, 0.24)'
-    ctx.fillRect(0, 0, w, h)
+// Original textures rasterized once per scene, no downloads or source imagery.
+function vistaSurfaces(){
+  const rand=random(68443), n=128, plaster=new Uint8Array(n*n*4)
+  const runs=Float32Array.from({length:n},()=>rand()*.65+rand()*.35)
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+    const p=(y*n+x)*4, u=x/n, v=y/n
+    const stain=(Math.sin(u*17+v*9)+Math.sin(u*27-v*15)+Math.sin(u*81+v*45))*.9
+    const drip=Math.max(0,runs[x]-.77)*31*Math.pow(v,4)
+    const grit=rand()<.04?rand()*8:rand()*3
+    const b=249+stain-grit-drip-4*Math.pow(v,5)-3*Math.pow(1-v,5)
+    plaster[p]=b;plaster[p+1]=b-.4;plaster[p+2]=b-1.2;plaster[p+3]=255
+  }
+  const w=256,h=128, leaf=new Uint8Array(w*h*4)
+  // Many overlapping compound leaflets create an irregular outline with holes
+  // between sprays. The screen asset is not a painted green disc.
+  function leaflet(cx:number,cy:number,rx:number,ry:number,a:number,col:number){
+    const sa=Math.sin(a),ca=Math.cos(a),extent=Math.max(rx,ry)+1
+    for(let y=Math.max(0,Math.floor(cy-extent));y<=Math.min(h-1,Math.ceil(cy+extent));y++){
+      for(let x=Math.max(0,Math.floor(cx-extent));x<=Math.min(w-1,Math.ceil(cx+extent));x++){
+        const dx=x-cx,dy=y-cy,u=(dx*ca+dy*sa)/rx,v=(-dx*sa+dy*ca)/ry
+        const q=u*u+v*v
+        if(q>=1.17)continue
+        const p=(y*w+x)*4
+        const a=Math.min(255,Math.max(0,(1.17-q)*560))
+        if(a<leaf[p+3]*.8)continue
+        const sheen=(v+.25)*(v+.25)*12+Math.max(0,-u)*8
+        leaf[p]=Math.min(255,col+sheen)
+        leaf[p+1]=Math.min(255,col+10+sheen)
+        leaf[p+2]=Math.min(255,col-5+sheen)
+        leaf[p+3]=Math.max(leaf[p+3],a)
+      }
+    }
+  }
+  for(let l=0;l<118;l++){
+    const a=2.39996*l
+    const r=Math.sqrt(rand()), x=128+Math.cos(a)*r*108
+    const y=56+Math.sin(a)*r*45+Math.cos(x*.082)*9+(rand()-.5)*16
+    const glow=132+rand()*80+y*.33
+    for(let i=0;i<8;i++){
+      const t=i/7, span=4+7*Math.sin(.12+t*2.92)
+      const direction=a+(i%2?1:-1)*(.61+rand()*.37)
+      leaflet(x+Math.cos(a)*t*13+Math.cos(direction)*span*.42,y+Math.sin(a)*t*13+Math.sin(direction)*span*.42,
+        2.4+rand()*4.5,1.1+rand()*2.6,direction,glow-12+rand()*20)
+    }
+  }
+  return {
+    plaster:texture(plaster,n,n,'Original fine stucco and rain streaks'),
+    leaf:texture(leaf,w,h,'Original compound rain-tree leaf sprays'),
   }
 }
 
 // Original neighbourhood studies, not replicas or photo backdrops. Form cues: WRI
 // Bengaluru Climate Action Plan p.152 (terraces), TERI Jayanagar street study
 // p.39 (canopy and streets), MAP Architects' Strata Koramangala (deep balconies).
-function createVista(parent: T.Group, balcony: boolean) {
+function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof vistaSurfaces>) {
   const root = new T.Group()
   root.name = balcony ? 'balcony_depth_layers' : 'window_residential_depth_layers'
   root.userData.decoration = true
@@ -110,7 +169,7 @@ function createVista(parent: T.Group, balcony: boolean) {
   parent.add(root)
   const names = ['plaster_streets_and_facades', 'tree_canopies', 'roof_tanks_and_trunks', 'lit_residential_windows']
   const box = new T.BoxGeometry()
-  const crown = new T.SphereGeometry(1, 8, 5)
+  const crown = new T.PlaneGeometry(1,1)
   const tube = new T.CylinderGeometry(.43, .5, 1, 8)
   // Bake the subtle sky-facing bounce and shady soffits into the geometry so
   // these exterior surfaces don't need to borrow the desk's lights or shadows.
@@ -125,6 +184,10 @@ function createVista(parent: T.Group, balcony: boolean) {
     g.setAttribute('color',new T.BufferAttribute(shaded,3))
   }
   const materials = names.map(()=>new T.MeshBasicMaterial({vertexColors:true,toneMapped:false}))
+  materials[0].map=maps.plaster
+  materials[1].map=maps.leaf
+  materials[1].alphaTest=.35
+  materials[1].side=T.DoubleSide
   const geos = [box,crown,tube,box]
   const instances:{matrix:T.Matrix4;color:T.Color}[][] = names.map(()=>[])
   const dummy=new T.Object3D()
@@ -133,6 +196,14 @@ function createVista(parent: T.Group, balcony: boolean) {
   const add=(k:number,c:string,x:number,y:number,z:number,w:number,h:number,d:number,yaw=0,roll=0)=>{
     dummy.position.set(x,y,z);dummy.scale.set(w,h,d);dummy.rotation.set(0,yaw,roll)
     dummy.updateMatrix();instances[k].push({matrix:dummy.matrix.clone(),color:new T.Color(c)})
+  }
+  const trunkAxis=new T.Vector3(0,1,0),branchDir=new T.Vector3()
+  function bough(color:string,from:number[],to:number[],thick:number){
+    branchDir.set(to[0]-from[0],to[1]-from[1],to[2]-from[2])
+    dummy.scale.set(thick,branchDir.length(),thick*.89)
+    dummy.position.set((from[0]+to[0])/2,(from[1]+to[1])/2,(from[2]+to[2])/2)
+    dummy.quaternion.setFromUnitVectors(trunkAxis,branchDir.normalize())
+    dummy.updateMatrix();instances[2].push({matrix:dummy.matrix.clone(),color:new T.Color(color)})
   }
   const ground=balcony ? -1.25 : -.97
   // Composed by sightline: right shows nearby terraces and a court, left looks
@@ -172,8 +243,18 @@ function createVista(parent: T.Group, balcony: boolean) {
     add(0,slab,hx,roof+.060,z-.009,w*.22,.007,.025)
     for(let t=0;t<(close?2:1);t++){
       const tx=x-w*.17+t*.024, ty=roof+.034+(i%3===1?.016:0)
-      add(2,i%4===0?'#a68b45':'#44474a',tx,ty,z-.012,.022,.032,.020)
-      add(2,i%4===0?'#d4b661':'#626569',tx,ty+.016,z-.012,.025,.005,.023)
+      add(2,i%4===0?'#a68b45':'#44474a',tx,ty,z-.012,.021,.029,.020)
+      for(let ring=0;ring<3;ring++) add(2,i%4===0?'#b49b54':'#535658',tx,ty-.008+ring*.008,z-.012,.022,.0022,.021)
+      add(2,i%4===0?'#d4b661':'#626569',tx,ty+.014,z-.012,.024,.004,.022)
+    }
+    // Sloped dark collector + pale horizontal header tank, seen against the sky.
+    if(i===(balcony?4:7)||i===(balcony?9:3)){
+      const sx=x+w*.19, z0=z+.010
+      for(let panel=0;panel<7;panel++){
+        const px=sx+panel*.0062
+        bough(panel%2?'#4e6074':'#394b5e',[px,roof+.010,z0+.024],[px,roof+.036,z0-.007],.005)
+      }
+      bough('#d1cec1',[sx-.005,roof+.039,z0-.010],[sx+.045,roof+.039,z0-.010],.013)
     }
     for(let floor=0; floor<floors; floor++){
       const y=roof-step*(floor+.62), bay=x-w*.12, bw=w*(i%3===0?.62:.49)
@@ -185,12 +266,23 @@ function createVista(parent: T.Group, balcony: boolean) {
       }
       add(0,slab,bay,y+step*.34,front+.013,bw+.012,.009,.027)
       add(0,slab,bay,y-step*.31,front+.014,bw+.018,.010,.030)
+      add(0,'#a99b8a',bay,y-step*.356,front+.010,bw+.016,.004,.022)
       add(0,i%3===0?plaster:'#83766b',bay,y-step*.19,front+.028,bw+.007,i%3===0?.015:.005,.003)
       if(close && i%3!==0){
         for (const s of [-.38,0,.38]) add(0,'#71665c',bay+bw*s,y-step*.235,front+.028,.003,.015,.003)
         if(rand()>.55) add(0,'#657454',bay+bw*.32,y-step*.185,front+.020,.018,.012,.012)
+        if((floor+i)%3===1){
+          const cx=x+w*.34
+          add(0,'#c0bbaa',cx,y-step*.26,front+.011,.026,.016,.016)
+          for(let vent=0;vent<3;vent++)add(0,'#918e86',cx,y-step*.26+(vent-1)*.003,front+.020,.018,.00085,.002)
+        }
       }
-      if(i%3!==1) add(0,'#667373',x+w*.35,y,front+.005,w*.082,.030,.004)
+      if(i%3!==1) {
+        const sx=x+w*.35
+        add(0,'#bcb0a0',sx,y,front+.004,w*.097,.034,.004)
+        add(0,'#667373',sx,y,front+.007,w*.082,.030,.003)
+        add(0,'#a9a79b',sx,y-.003,front+.009,.0017,.026,.001)
+      }
     }
     add(0,'#8b8172',x,base+.010,front+.005,w+.006,.019,.017)
     // Terraced ground floors, recessed garage/gate and narrow masonry columns.
@@ -215,15 +307,20 @@ function createVista(parent: T.Group, balcony: boolean) {
     [1.07,-.231,-.14,.17,['#476347','#6b8661','#8d9d6b']],[.35,-.370,-.028,.12,['#78887b','#889789','#a3ab93']],
   ]
   for(const [x,z,y,r,col] of trees){
-    add(2,'#62554b',x,(ground+y)/2,z,.012,y-ground,.011,0,-.035)
-    const spokes=6
-    for(let n=0;n<spokes;n++){
-      const a=n*2.4, dx=Math.cos(a)*r*.64, dy=(rand()-.2)*r*.25
-      add(2,'#75624e',x+dx*.44,y-r*.23,z,.009,r*.58,.009,0,-dx*7)
+    const fork=[x+r*.06,y-r*.67,z-.004]
+    bough('#685747',[x-r*.035,ground,z],fork,.019)
+    bough('#776651',[x+r*.04,ground,z+.002],[fork[0]-.004,fork[1]+.014,z-.002],.009)
+    for(let n=0;n<8;n++){
+      const a=n*2.4, dx=Math.cos(a)*r*(.55+rand()*.31)
+      const yy=y+(rand()-.47)*r*.38-.15*r*Math.abs(dx/r)
+      const zz=z+Math.sin(a)*r*.098
+      const elbow=[x+dx*.52,yy-r*.18,zz-.004]
+      bough('#71614f',fork,elbow,.010-rand()*.003)
+      bough('#897663',elbow,[x+dx,yy,zz],.0045)
       for(let j=0;j<3;j++){
-        const rr=r*(.30+rand()*.17)
-        const zz=z+Math.sin(a)*.013+(rand()-.5)*.010
-        add(1,col[(j+n)%3],x+dx+(rand()-.5)*r*.31,y+dy+(j-1)*r*.22,zz,rr*1.2,rr*(.48+rand()*.19),rr*.19,a,rand()-.5)
+        const upper=j===2
+        add(1,col[(j+n)%3],x+dx+(rand()-.5)*r*.31,yy+(j-1)*r*.18,zz+(j-1)*.006,
+          r*(.81+rand()*.35),r*(upper?.41:.51),1,(rand()-.5)*.93,(rand()-.5)*.42)
       }
     }
   }
@@ -246,13 +343,78 @@ function createVista(parent: T.Group, balcony: boolean) {
     setPalette(p: ReturnType<typeof skyPalette>, phase: DayPhase, immediate: boolean) {
       const daylight = phase==='day'
       target[0].set(p.city).lerp(light.set(p.bot),daylight?.78:.28)
-      target[1].set(p.tree).lerp(light.set(p.bot),daylight?.56:.16)
+      target[1].set(p.tree).lerp(light.set(p.bot),daylight?.72:.23)
       target[2].copy(target[0])
       target[3].set(p.city).lerp(light.set(p.litWin),daylight?.56:Math.max(.82,p.litAlpha))
       if(immediate)materials.forEach((m,i)=>m.color.copy(target[i]))
     },
     tick(dt:number){materials.forEach((m,i)=>m.color.lerp(target[i],1-Math.exp(-dt*3)))},
-    dispose(){parent.remove(root);box.dispose();crown.dispose();tube.dispose();materials.forEach(m=>m.dispose())},
+    dispose(){
+      parent.remove(root)
+      for(const mesh of root.children)if(mesh instanceof T.InstancedMesh)mesh.dispose()
+      box.dispose();crown.dispose();tube.dispose();materials.forEach(m=>m.dispose())
+    },
+  }
+}
+
+// Only visible and scheduled in the deliberate balcony focus. Two material
+// batches for the lot, no per-car downloads, shadow maps or event handlers.
+function createStreetTraffic(parent:T.Group){
+  const root=new T.Group()
+  root.name='balcony_avenue_traffic';root.userData.decoration=true;root.userData.excludeFit=true
+  root.visible=false;parent.add(root)
+  const box=new T.BoxGeometry(), temp=new T.Object3D(), tint=new T.Color()
+  const bodyMat=new T.MeshBasicMaterial({toneMapped:false})
+  const trimMat=new T.MeshBasicMaterial({toneMapped:false})
+  const paints=['#89909a','#9b654b','#b9afa0','#6d8078','#d5c8ad']
+  const laneSpeed=Array.from({length:2},()=>.166+Math.random()*.065)
+  const cars=Array.from({length:3},(_,i)=>({
+    lane:i%2===0?-.490:-.523,heading:i%2===0?1:-1,
+    start:(i*.30+Math.random()*.085+.11)%1,speed:laneSpeed[i%2],
+    shape:.92+Math.random()*.14,color:paints[(i+Math.floor(Math.random()*paints.length))%paints.length],
+  }))
+  const chassis=new T.InstancedMesh(box,bodyMat,cars.length*3)
+  const details=new T.InstancedMesh(box,trimMat,cars.length*8)
+  for(const mesh of [chassis,details]){
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    mesh.userData.decoration=true;mesh.frustumCulled=false
+    root.add(mesh)
+  }
+  let travel=0, last=0
+  const span=2.31
+  const set=(mesh:T.InstancedMesh,i:number,c:string,x:number,y:number,z:number,w:number,h:number,d:number)=>{
+    temp.position.set(x,y,z);temp.scale.set(w,h,d);temp.updateMatrix()
+    mesh.setMatrixAt(i,temp.matrix);mesh.setColorAt(i,tint.set(c))
+  }
+  return {
+    update(now:number,phase:DayPhase,active:boolean,animated:boolean){
+      if(active&&animated&&last)travel+=Math.min(.16,(now-last)/1000)
+      last=active&&animated?now:0
+      root.visible=active
+      if(!active)return
+      const night=phase==='night'
+      bodyMat.color.set(night?'#727b91':phase==='dusk'?'#9f8a7e':'#c6c4ba')
+      trimMat.color.set(night?'#b2b4bc':'#f5efe7')
+      cars.forEach(({lane,heading,start,speed,shape,color},i)=>{
+        const x=-1.14+span*T.MathUtils.euclideanModulo(start+heading*travel*speed/span,1), z=lane
+        const y=-1.25
+        set(chassis,3*i,color,x,y+.014,z,.072*shape,.017,.025)
+        set(chassis,3*i+1,color,x-heading*.005,y+.025,z,.031*shape,.011,.022)
+        set(chassis,3*i+2,color,x+heading*.021,y+.020,z,.024*shape,.008,.023)
+        set(details,8*i,'#313e47',x-heading*.004,y+.026,z+.0113,.028*shape,.006,.001)
+        set(details,8*i+1,'#252d36',x-heading*.004,y+.026,z-.0113,.028*shape,.006,.001)
+        for(let j=0;j<4;j++){
+          const wx=x+(j%2?.023:-.023)*shape,wz=z+(j<2?.0118:-.0118)
+          set(details,8*i+j+2,'#26242a',wx,y+.008,wz,.010,.009,.004)
+        }
+        set(details,8*i+6,night?'#fff1c7':'#acb8c3',x+heading*.036*shape,y+.013,z+.010,.0024,.0032,.006)
+        set(details,8*i+7,night?'#d45838':'#a04636',x-heading*.036*shape,y+.013,z+.010,.0024,.0032,.006)
+      })
+      chassis.instanceMatrix.needsUpdate=true;details.instanceMatrix.needsUpdate=true
+      if(chassis.instanceColor)chassis.instanceColor.needsUpdate=true
+      if(details.instanceColor)details.instanceColor.needsUpdate=true
+    },
+    dispose(){parent.remove(root);chassis.dispose();details.dispose();box.dispose();bodyMat.dispose();trimMat.dispose()},
   }
 }
 
@@ -319,8 +481,10 @@ export function createOutdoors(desk: Desk) {
   // Preserve the opening but put the backing sky behind the new roof line.
   winSky.position.set(.40,0,-.50)
   winSky.scale.set(1.80,1.40,1)
-  const winVista = createVista(win, false)
-  const balcVista = createVista(balc, true)
+  const maps=vistaSurfaces()
+  const winVista = createVista(win, false, maps)
+  const balcVista = createVista(balc, true, maps)
+  const traffic=createStreetTraffic(balc)
   const winRain = createRainField(0.46, 0.78, 42, -0.07)
   win.add(winRain.lines)
   const balcRain = createRainField(0.32, 0.74, 28, -0.04)
@@ -333,11 +497,12 @@ export function createOutdoors(desk: Desk) {
   let lastKey = ''
   let prevNow = 0
   let birdClock = 0
+  let wasWindowFocused = false
 
   function update(
     now: number,
     snap: WeatherSnapshot,
-    opts: { reduced: boolean; rightOpen: boolean; balconyOpen: boolean; hidden: boolean },
+    opts: { reduced: boolean; rightOpen: boolean; balconyOpen: boolean; hidden: boolean; balconyFocus?:boolean; windowFocused?:boolean },
   ) {
     const key = snap.dayPhase + '|' + snap.condition
     if (key !== lastKey) {
@@ -347,11 +512,11 @@ export function createOutdoors(desk: Desk) {
       winVista.setPalette(palette, snap.dayPhase, !previous || opts.reduced)
       balcVista.setPalette(palette, snap.dayPhase, !previous || opts.reduced)
       if (winMat.map?.image instanceof HTMLCanvasElement) {
-        drawWindowCanvas(winMat.map.image, snap)
+        drawExteriorSky(winMat.map.image, snap, false)
         winMat.map.needsUpdate = true
       }
       if (balcMat.map?.image instanceof HTMLCanvasElement) {
-        drawBalconyCanvas(balcMat.map.image, snap)
+        drawExteriorSky(balcMat.map.image, snap, true)
         balcMat.map.needsUpdate = true
       }
     }
@@ -363,6 +528,7 @@ export function createOutdoors(desk: Desk) {
 
     const rainy = snap.condition === 'rain' || snap.condition === 'heavy_rain' || snap.condition === 'thunder'
     const animateWeather = !opts.reduced && !opts.hidden
+    traffic.update(now,snap.dayPhase,!!opts.balconyFocus&&opts.balconyOpen&&!opts.hidden,animateWeather)
 
     // Exterior rain particles only
     winRain.lines.visible = rainy
@@ -405,6 +571,8 @@ export function createOutdoors(desk: Desk) {
     // It is already perched on first reveal, and roosts instead of flying after dark.
     const birdWeather = !rainy && !opts.hidden && opts.rightOpen
     const roosting = opts.reduced || snap.dayPhase === 'night'
+    if (opts.windowFocused&&!wasWindowFocused) birdClock=0
+    wasWindowFocused=!!opts.windowFocused
     if (birdWeather && animateWeather && !roosting) birdClock += dt
     const cycle = (birdClock+1.0) % 27
     winBird.visible = birdWeather && (roosting || cycle < 8.2)
@@ -429,7 +597,8 @@ export function createOutdoors(desk: Desk) {
   return {
     update,
     dispose() {
-      winVista.dispose(); balcVista.dispose()
+      winVista.dispose(); balcVista.dispose();traffic.dispose()
+      maps.leaf.dispose();maps.plaster.dispose()
       winRain.geo.dispose(); winRain.mat.dispose()
       balcRain.geo.dispose(); balcRain.mat.dispose()
       win.remove(winBird)

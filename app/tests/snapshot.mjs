@@ -10,8 +10,11 @@ try{
   page.on('pageerror',console.error)
   page.on('console',m=>{if(m.type()==='error')console.error(m.text())})
   await page.goto(server.resolvedUrls.local[0])
+  await page.waitForSelector('main.live[data-phase=room_ready]',{timeout:12000})
+  await page.locator('[data-switch=switch_room].on').click()
+  await page.waitForSelector('main.live[data-phase=seat_ready]')
   await page.getByRole('button',{name:'Sit down',exact:true}).click()
-  await page.waitForSelector('main.live[data-phase=dark]',{timeout:12000})
+  await page.waitForSelector('main.live[data-phase=cleaning]')
   async function capture(name){
     await page.mouse.move(0,0)
     await page.waitForTimeout(350)
@@ -32,14 +35,16 @@ try{
     }
     return {points,clips}
   })
-  for(const id of ['room','laptop','monitors']){
-    await page.locator('[data-switch=switch_'+id+']').evaluate(b=>b.click())
-    if(id==='room'){
-      await capture('setup')
-      await page.locator('.all').click()
-      await capture('off')
-    }else await capture(id==='laptop'?'laptop':'studio')
-  }
+  await capture('setup')
+  await page.locator('.all').click()
+  await page.waitForSelector('main.live[data-phase=laptop_ready]')
+  await capture('off')
+  await page.locator('[data-switch=switch_laptop].on').evaluate(b=>b.click())
+  await page.waitForSelector('main.live[data-phase=monitors_ready]')
+  await capture('laptop')
+  await page.locator('[data-switch=switch_monitors].on').evaluate(b=>b.click())
+  await page.waitForSelector('main.live[data-phase=explore]')
+  await capture('studio')
   await writeFile('src/clips.json',JSON.stringify(clips,null,2)+'\n')
   await writeFile('src/still.json',JSON.stringify(points,null,2)+'\n')
 }finally{await browser.close();await server.close()}

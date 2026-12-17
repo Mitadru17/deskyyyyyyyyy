@@ -37,7 +37,7 @@ test('room hardware uses one real controller asset in three independent mounts',
     handle=loadProductionModels(desk,resolve)
     await mounted
     assert.equal(loads,1)
-    assert.equal(screen.userData.input,'hdmi-idle')
+    assert.equal(screen.userData.input,'archive-channel')
     const source=deskController.getObjectByName('glb_visual_controller')
     const twins=controllers.map(m=>m.children.find(x=>x.name.endsWith('_scan')))
     assert(twins.every(Boolean))
@@ -45,7 +45,7 @@ test('room hardware uses one real controller asset in three independent mounts',
     const getMesh=x=>{let mesh;x.traverse(o=>{if(o.isMesh)mesh=o});return mesh}
     const original=getMesh(source)
     assert(original.castShadow&&original.receiveShadow)
-    assert.equal(original.geometry.index.count/3,18000)
+    assert.equal(original.geometry.index.count/3,18336)
     kit.root.updateMatrixWorld(true)
     const bounds=x=>new T.Box3().setFromObject(x,true)
     const cabinetTop=bounds(cabinet).max.y

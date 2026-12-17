@@ -1,6 +1,7 @@
 import {useLayoutEffect,useRef,useState,type PointerEvent} from 'react'
 import {rotation,stories,type StoryId,type Turn} from '../stories'
 import type {Focus} from '../state/screen'
+import {TypingTest} from './TypingTest'
 import './inspection.css'
 
 export function PrintField({id}:{id:StoryId|'water_bottle'}){
@@ -8,6 +9,7 @@ export function PrintField({id}:{id:StoryId|'water_bottle'}){
   const badge=bottle?'WATER BREAK':stories[id].badge
   return <div className={'print-field'+(bottle?' bottle-print':'')} aria-hidden="true">
     <div className="print-block"/>
+    {bottle&&<div className="bottle-print-title"><span>DESK RITUAL / 01</span><strong>REFILL.<br/>RESET.</strong></div>}
     <div className="halo">
       {id==='headphones'&&<div className="grooves"/>}
       <svg className="orbit" viewBox="0 0 400 400">
@@ -107,7 +109,7 @@ export function Inspector({id,focus,live,reduced}:Props){
       {!live&&(missing?<span className="missing">Preview unavailable</span>:
         <img draggable={false} alt="" src={'/inspect/'+id+'-'+frames+'.png'} onError={()=>setMissing(true)}/>)}
     </div>
-    <div className="story-helper">Drag to turn <span>/</span> Esc to return</div>
+    {id==='keyboard'&&ready?<TypingTest/>:<div className="story-helper">Drag to turn <span>/</span> Esc to return</div>}
     <div className="turn-buttons" role="group" aria-label="Rotation" data-yaw={angle.yaw} data-pitch={live?angle.pitch:0}>
       <button disabled={!ready||missing} aria-disabled={angle.yaw<=-65} onClick={()=>turn(angle.yaw-step,angle.pitch)}>← Rotate left</button>
       <button disabled={!ready||missing} aria-disabled={angle.yaw>=65} onClick={()=>turn(angle.yaw+step,angle.pitch)}>Rotate right →</button>

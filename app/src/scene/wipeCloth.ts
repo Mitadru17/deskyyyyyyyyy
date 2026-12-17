@@ -1,4 +1,33 @@
-import { BoxGeometry, CanvasTexture, DoubleSide, Group, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, RepeatWrapping, SRGBColorSpace, TorusGeometry, Vector3, type Object3D, type Ray } from 'three'
+import { BoxGeometry, CanvasTexture, DoubleSide, Group, Matrix4, Mesh, MeshStandardMaterial, Plane, PlaneGeometry, RepeatWrapping, SRGBColorSpace, TorusGeometry, Vector3, type Object3D, type Ray } from 'three'
+
+import type { Mask, UV } from '../state/boot'
+
+type WipeSurface={id:Mask,surface:Object3D}
+export type WipeContact=WipeSurface&{uv:UV}
+
+/** Hit the surface under the pointer, not an infinite extension of the last screen. */
+export function wipeAtRay(ray:Ray,screens:readonly WipeSurface[],tolerance:number):WipeContact|undefined{
+  const center=new Vector3(),normal=new Vector3(),point=new Vector3(),plane=new Plane()
+  let contact:WipeContact|undefined,bestGap=Infinity,bestDistance=Infinity
+  for(const screen of screens){
+    const {surface}=screen
+    surface.getWorldPosition(center)
+    normal.set(0,0,1).transformDirection(surface.matrixWorld)
+    plane.setFromNormalAndCoplanarPoint(normal,center)
+    if(!ray.intersectPlane(plane,point))continue
+    const distance=point.distanceToSquared(ray.origin)
+    surface.worldToLocal(point)
+    const gap=Math.max(0,Math.abs(point.x)-.5,Math.abs(point.y)-.5)
+    if(gap>tolerance||gap>bestGap||(gap===bestGap&&distance>=bestDistance))continue
+    contact={...screen,uv:{x:point.x+.5,y:point.y+.5}}
+    bestGap=gap;bestDistance=distance
+  }
+  return contact
+}
+
+export function wipeFrom(previous:WipeContact|undefined,contact:WipeContact){
+  return previous?.id===contact.id?previous.uv:contact.uv
+}
 
 const HAND_FRONT=.54, HAND_CLEAR=.13
 const smooth=(x:number)=>x*x*(3-2*x)
@@ -82,11 +111,12 @@ export function createWipeCloth(root:Object3D,home?:Vector3,animate?:()=>void){
     animate?.()
     if(t<1)frameId=requestAnimationFrame(tick)
   }
-  function travel(to:Vector3,rotation:typeof cloth.quaternion,scale:number,next:typeof mode){
+  function travel(to:Vector3,rotation:typeof cloth.quaternion,scale:number,next:typeof mode,exact=false){
     if(disposed)return
     target.copy(to);desired.copy(rotation);finalScale=scale
     cloth.visible=true
-    if(!animate||(!frameId&&mode===next)){
+    if(exact&&frameId){cancelAnimationFrame(frameId);frameId=0}
+    if(exact||!animate||(!frameId&&mode===next)){
       cloth.position.copy(target);cloth.quaternion.copy(desired);cloth.scale.setScalar(finalScale)
       animate?.()
     }else if(mode!==next){
@@ -117,7 +147,7 @@ export function createWipeCloth(root:Object3D,home?:Vector3,animate?:()=>void){
       travel(aim.position,aim.quaternion,1,'parked')
     },
     hang,
-    move(surface:Object3D,u:number,v:number,dx:number,dy:number){
+    move(surface:Object3D,u:number,v:number,dx:number,dy:number,exact=false){
       const clamp=(n:number)=>Math.max(-.49,Math.min(.49,n-.5))
       surface.updateWorldMatrix(true,false)
       center.set(clamp(u),clamp(v),0).applyMatrix4(surface.matrixWorld)
@@ -126,7 +156,7 @@ export function createWipeCloth(root:Object3D,home?:Vector3,animate?:()=>void){
       z.crossVectors(x,y).normalize()
       aim.position.copy(root.worldToLocal(center.addScaledVector(z,.012)))
       aim.quaternion.setFromRotationMatrix(frame.makeBasis(x,y,z))
-      travel(aim.position,aim.quaternion,1,'screen')
+      travel(aim.position,aim.quaternion,1,'screen',exact)
       const movement=Math.min(1,Math.hypot(dx,dy)*16)
       tip.rotation.z+=((-.23+.29*Math.tanh(dx*15))-tip.rotation.z)*.50
       tip.rotation.x=.07+movement*.17

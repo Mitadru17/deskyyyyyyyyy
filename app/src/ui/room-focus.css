@@ -1,0 +1,8 @@
+.room-actions-focused{align-items:center}
+.room-focus-title{background:var(--ink);color:var(--paper);padding:7px 10px;font:600 12px monospace;
+  text-transform:uppercase;letter-spacing:.06em;max-inline-size:100%;overflow-wrap:anywhere}
+@media(max-width:500px){
+  .room-actions{bottom:max(12px,env(safe-area-inset-bottom));gap:4px}
+  .room-actions button{min-height:44px}
+  .room-actions-focused .room-focus-title{grid-column:1/-1}
+}

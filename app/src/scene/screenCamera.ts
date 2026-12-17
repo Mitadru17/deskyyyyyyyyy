@@ -1,3 +1,4 @@
+import type { Object3D } from 'three'
 import {useLayoutEffect,useRef} from 'react'
 import {useFrame,useThree} from '@react-three/fiber'
 import {PerspectiveCamera,Vector3,MathUtils} from 'three'
@@ -6,6 +7,7 @@ import {fit,type Projection} from '../view'
 import type {CameraLink,DisplayId,PosterId} from '../state/screen'
 import {SEATING_MS} from '../state/boot'
 import {createSeatParallax} from './seatParallax'
+import {setRoomFocus,type RoomFocus} from './roomFocus'
 import {BALCONY_OPENING} from './walkoutBalcony'
 import {advanceSeating,chairCameraPath,SEAT_DEADLINE_MS,wakingCameraPath,WAKE_MS} from './chairCamera'
 
@@ -18,6 +20,18 @@ export function setBalconyView(camera:PerspectiveCamera,w:number,h:number){
   camera.lookAt(middle-1.02,-.13,-1.88)
   camera.clearViewOffset()
   camera.fov=w/h<1.1?65:52
+  camera.updateProjectionMatrix()
+  camera.updateMatrixWorld()
+}
+
+export function setWindowView(camera:PerspectiveCamera,w:number,h:number,windowNode:Object3D){
+  const origin=windowNode.getWorldPosition(new Vector3())
+  const portrait=w/h<1.1
+  camera.aspect=w/h
+  camera.position.copy(origin).add(new Vector3(-.025,.015,portrait?.63:.72))
+  camera.lookAt(origin.clone().add(new Vector3(-.01,-.165,-.19)))
+  camera.clearViewOffset()
+  camera.fov=portrait?60:47
   camera.updateProjectionMatrix()
   camera.updateMatrixWorld()
 }
@@ -140,7 +154,7 @@ export function cameraPath(camera:PerspectiveCamera,desk:Desk,w:number,h:number,
   }
 }
 
-export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,display,shelves,poster,arrive}:CameraLink,reduced:boolean,cleaning=false,chairMode:ChairMode=null,seatArrived?:()=>void,roomView=false,headPointer?:{current:{x:number,y:number}},balconyView=false){
+export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,display,shelves,poster,arrive}:CameraLink,reduced:boolean,cleaning=false,chairMode:ChairMode=null,seatArrived?:()=>void,roomView=false,headPointer?:{current:{x:number,y:number}},balconyView=false,windowView=false,roomFocus:RoomFocus|null=null){
   const {camera,size,invalidate}=useThree()
   const targetKey=shelves?'__shelves__':poster?poster:(display??'monitor')
   const path=useRef<ReturnType<typeof cameraPath>|ReturnType<typeof shelvesCameraPath>|ReturnType<typeof posterCameraPath>|null>(null)
@@ -201,10 +215,11 @@ export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,dis
       return ()=>{cancelAnimationFrame(frame);window.clearTimeout(deadline)}
     }
     intro.current=null
-    if(roomView||balconyView){
+    if(roomView||balconyView||windowView){
       const from=camera.clone(),to=camera.clone()
       if(balconyView)setBalconyView(to,size.width,size.height)
-      else setRoomOverview(to,size.width,size.height)
+      else if(windowView)setWindowView(to,size.width,size.height,desk.roomNodes.win)
+      else if(!roomFocus||!setRoomFocus(to,desk.root,roomFocus,size.width,size.height))setRoomOverview(to,size.width,size.height)
       tour.current={from,to,start:performance.now()}
       toured.current=true
       desk.roomNodes.gamingChair.visible=true
@@ -236,7 +251,7 @@ export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,dis
     invalidate()
     let frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(()=>project(current.points))})
     return ()=>cancelAnimationFrame(frame)
-  },[camera,desk,project,size.width,size.height,targetKey,shelves,poster,display,invalidate,cleaning,chairMode,reduced,seatArrived,roomView,balconyView])
+  },[camera,desk,project,size.width,size.height,targetKey,shelves,poster,display,invalidate,cleaning,chairMode,reduced,seatArrived,roomView,balconyView,windowView,roomFocus])
 
   useLayoutEffect(()=>{
     const current=path.current
@@ -281,7 +296,7 @@ export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,dis
       else invalidate()
       return
     }
-    if(roomView||balconyView)return
+    if(roomView||balconyView||windowView)return
     const seat=intro.current
     if(seat){
       if(seat.mode==='seating'&&!seat.done){

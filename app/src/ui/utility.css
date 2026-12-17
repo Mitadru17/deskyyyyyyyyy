@@ -59,3 +59,22 @@
   .utility-panel[data-bottle-live] .bottle-message{font-size:clamp(17px,4.6vw,22px)}
   .utility-panel[data-bottle-live] .rgb-mood{padding:5px 8px;min-height:44px}
 }
+.utility-panel[data-bottle-live]{background:transparent;border:0;inset:0;top:0;transform:none;
+  margin:0;width:100%;max-width:none;height:100%;max-height:none;overflow:visible;pointer-events:none;box-shadow:none}
+.utility-panel[data-bottle-live]::backdrop{background:transparent}
+.utility-panel[data-bottle-live] .utility-head,.utility-panel[data-bottle-live] .utility-body{
+  position:absolute;left:max(18px,10vw);width:min(400px,35vw);pointer-events:auto
+}
+.utility-panel[data-bottle-live] .utility-head{bottom:51%;border:2px solid #15151a}
+.utility-panel[data-bottle-live] .utility-body{top:49%;background:#f4f1e8;border:2px solid #15151a;
+  box-shadow:6px 6px 0 #090910;max-height:45dvh;overflow:auto}
+.bottle-return{pointer-events:auto;position:absolute;top:max(2.5dvh,env(safe-area-inset-top));right:max(4vw,env(safe-area-inset-right));z-index:2}
+.bottle-return button{border:2px solid #15151a;box-shadow:3px 3px 0 #090910}
+@media(max-aspect-ratio:1/1) and (min-height:541px){
+  .utility-panel[data-bottle-live] .utility-head,.utility-panel[data-bottle-live] .utility-body{left:4vw;width:92vw}
+  .utility-panel[data-bottle-live] .utility-head{bottom:30dvh}
+  .utility-panel[data-bottle-live] .utility-body{top:auto;bottom:max(12px,env(safe-area-inset-bottom));max-height:calc(30dvh - 12px)}
+}
+@media(min-aspect-ratio:1/1){
+  .utility-panel[data-bottle-live] .utility-body{max-height:49dvh}
+}
