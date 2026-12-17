@@ -3,8 +3,7 @@ import {useFrame,useThree} from '@react-three/fiber'
 import * as T from 'three'
 import type {Focus} from '../state/screen'
 import type {Desk} from '../scene'
-import type {StoryId} from '../stories'
-import {inspectionPose} from './inspectionPose'
+import {inspectionPose,type InspectionId} from './inspectionPose'
 
 // During the handoff erase only the desk pass, exposing the print layout below
 // the transparent canvas. The original prop is drawn once with its own lights.
@@ -25,26 +24,27 @@ function makePass(){
   return {quad,ortho,lights}
 }
 
-type Props={desk:Desk,focus:Focus,id:StoryId,reduced:boolean}
+type Props={desk:Desk,focus:Focus,id:InspectionId,reduced:boolean}
 export function InspectionPass({desk,focus,id,reduced}:Props){
   const {camera,size,invalidate}=useThree()
   const {mode,rotation,invalidateTurn,arrive}=focus
   const pose=useMemo(()=>inspectionPose(desk,id),[desk,id])
   const pass=useMemo(makePass,[])
+  const layers=useMemo(()=>new Map<T.Object3D,number>(),[pose])
   const travel=useRef({t:0,last:0,done:false,yaw:0,pitch:0,refit:true})
   useLayoutEffect(()=>{
-    const layers=new Map<T.Object3D,number>()
     pose.node.traverse(o=>{layers.set(o,o.layers.mask);o.layers.set(1)})
     invalidateTurn.current=invalidate
     return ()=>{
       pose.reset()
       layers.forEach((mask,o)=>{o.layers.mask=mask})
+      layers.clear()
       invalidateTurn.current=null
       pass.quad.geometry.dispose()
       pass.quad.material.dispose()
       invalidate()
     }
-  },[pose,pass,invalidate,invalidateTurn])
+  },[pose,pass,layers,invalidate,invalidateTurn])
   // The parent measures the whole desk in its layout effect. Restore the
   // anchor before it refits on resize, then sample the same flight in useFrame.
   useLayoutEffect(()=>{
@@ -76,6 +76,8 @@ export function InspectionPass({desk,focus,id,reduced}:Props){
       s.refit=false
     }
     pose.apply(camera,s.t,s)
+    // Production GLBs can resolve after the lift starts.
+    pose.node.traverse(o=>{if(!layers.has(o)){layers.set(o,o.layers.mask);o.layers.set(1)}})
     const amount=T.MathUtils.smoothstep(s.t,.44,.84)
     const original=scene.background,auto=gl.autoClear,mask=camera.layers.mask
     try{

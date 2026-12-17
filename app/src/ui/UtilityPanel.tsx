@@ -31,6 +31,7 @@ const clockDateFmt=new Intl.DateTimeFormat('en-IN',{
 
 type Props={
   utility:UtilityId
+  bottleLive:boolean
   lighting:MoodKey
   brightness:number
   hydrationMin:number
@@ -40,7 +41,7 @@ type Props={
   exit:()=>void
 }
 
-export function UtilityPanel({utility,lighting,brightness,hydrationMin,setLighting,setBrightness,setHydrationMin,exit}:Props){
+export function UtilityPanel({utility,bottleLive,lighting,brightness,hydrationMin,setLighting,setBrightness,setHydrationMin,exit}:Props){
   const dialog=useRef<HTMLDialogElement>(null)
   const [now,setNow]=useState(()=>new Date())
   const weather=useSyncExternalStore(weatherStore.subscribe,weatherStore.getSnapshot)
@@ -61,7 +62,7 @@ export function UtilityPanel({utility,lighting,brightness,hydrationMin,setLighti
     ?`${weather.tempC}°C · ${weather.status==='stale'?'LAST KNOWN':conditionLabel(weather.condition)}`
     :'TEMP — / WEATHER UNAVAILABLE'
 
-  return <dialog ref={dialog} className="utility-panel" data-utility={utility}
+  return <dialog ref={dialog} className="utility-panel" data-utility={utility} data-bottle-live={bottleLive||undefined}
     aria-label={utility==='clock'?'Bengaluru desk clock':utility==='water_bottle'?'Hydration reminder':'RGB lighting pad'}
     onClick={e=>{if(e.target===dialog.current)exit()}}
     onKeyDown={e=>{
@@ -74,7 +75,7 @@ export function UtilityPanel({utility,lighting,brightness,hydrationMin,setLighti
     </div>
     {utility==='water_bottle'?<div className="utility-body" data-testid="hydration-panel">
       <div className="clock-readout" style={{background:'#131d21',color:'#62eaff'}}>
-        <div className="clock-digits" style={{fontSize:'clamp(26px,5vw,38px)'}}>HYDRATE. THEN ONE MORE DRAFT.</div>
+        <div className="clock-digits bottle-message">HYDRATE. THEN ONE MORE DRAFT.</div>
         <div className="clock-meta">REUSABLE DESK BOTTLE · SESSION-LOCAL REMINDER</div>
       </div>
       <div className="rgb-grid" role="group" aria-label="Hydration interval">

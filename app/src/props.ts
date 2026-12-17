@@ -2,6 +2,7 @@ import * as T from 'three'
 import { black, dark, ink, trim, pink, cyan, group, type Kit, type Vec } from './kit'
 import type { Id } from './catalog'
 import { paint } from './textures'
+import { addLitter } from './litter'
 
 export function keys(k:Kit,parent:T.Group,laptop=false){
   const {box}=k
@@ -105,7 +106,8 @@ export function addProps(k: Kit, parents:PropParents){
     oval(cup,[0,0,.037],[.052,.084,.024],black)
   }
 
-  const buds=rest('earbuds',mat,.113,0,.053,.079,.047,[0,.026,.016])
+  const buds=rest('earbuds',mat,.103,0,.053,.079,.047,[0,.026,.016])
+  buds.rotation.y=-.15
   tag(box(buds,[0,.023,0],[.075,.046,.048],'#edece9',.018))
   tag(box(buds,[0,.031,.024],[.061,.001,.0008],trim))
 
@@ -207,16 +209,5 @@ export function addProps(k: Kit, parents:PropParents){
   const ind=tag(box(speaker,[0,.088,.035],[.018,.004,.003],'#2d3345',0,'lit'))
   ind.name='speaker_indicator'
 
-  const trash:[Id,number,number][]=[['trash_01',-.359,.199],['trash_02',.199,.106],['trash_03',.393,.278]]
-  trash.forEach(([id,x,z],i)=>{
-    const paper=object(id,mat,[x,0,z],[0,i===0?.021:.006,0])
-    paper.rotation.y=.27-i*.55
-    if(i===0) k.mesh(paper,new T.IcosahedronGeometry(.023,0),[0,.02,0],'#eee8d6')
-    else {
-      box(paper,[0,.001,0],[.046,.002,i===1?.071:.051],'#fbefdb')
-      if(i===1)for(let j=0;j<5;j++)box(paper,[0,.0021,j*.007-.024],[.037,.0002,.001],trim)
-      else box(paper,[.012,.006,0],[.026,.001,.05],'#e0d8c8').rotation.z=.38
-    }
-    k.setup.push(paper)
-  })
+  addLitter(k,mat)
 }

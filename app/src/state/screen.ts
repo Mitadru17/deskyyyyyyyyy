@@ -68,7 +68,7 @@ function reduce(s:State,a:Action):State{
     return s
   }
   if(a.type==='open_utility'){
-    if(s.mode==='idle')return {...idle,zone:'room',mode:'utility',utility:a.utility}
+    if(s.mode==='idle')return {...idle,zone:'room',mode:a.utility==='water_bottle'?'entering':'utility',utility:a.utility}
     if(s.shelvesOpen&&s.mode==='focused')return {...idle,zone:'shelves',shelvesOpen:true,mode:'utility',utility:a.utility}
     return s
   }
@@ -82,6 +82,7 @@ function reduce(s:State,a:Action):State{
     return {...idle,zone:'room',mode:'entering',story:a.story}
   }
   if(a.type==='exit'){
+    if(s.utility==='water_bottle')return s.mode==='exiting'?s:{...s,mode:'exiting'}
     if(s.mode==='utility'){
       return s.shelvesOpen?{...idle,zone:'shelves',shelvesOpen:true,mode:'focused'}:idle
     }

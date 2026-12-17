@@ -23,7 +23,7 @@ export function power(s:Boot){
 export function objective(s:Boot){
   switch(s.phase){
     case 'dark':return {step:1,title:'Turn on the light',id:'switch_room',action:'Room switch',hint:'Press the wall switch on the left.'} as const
-    case 'cleaning':return {step:2,title:'Clean up this mess.',hint:'Pick up the papers and wipe all three screens.'} as const
+    case 'cleaning':return {step:2,title:'Clean up this mess.',hint:'Put the litter in the bin and wipe all three screens.'} as const
     case 'laptop_ready':return {step:3,title:'Wake the Legion',id:'switch_laptop',action:'Laptop switch',hint:'Use the switch above the laptop keys.'} as const
     case 'laptop_booting':return {step:3,title:'Laptop starting…',hint:'Wait for the laptop to wake.'} as const
     case 'monitors_ready':return {step:4,title:'Light up the rest',id:'switch_monitors',action:'Monitor switch',hint:'Press the switch below the main display.'} as const

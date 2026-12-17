@@ -12,10 +12,11 @@ import { loadProductionModels, type LoadedModelsHandle } from './scene/glbLoader
 import { mountClockFace } from './scene/clockFace'
 import { mountDesktopTextures } from './scene/desktopCanvas'
 import { createOutdoors } from './scene/outdoors'
+import { mountLitterDrag } from './scene/litterDrag'
 import { weatherStore, type WeatherSnapshot } from './env/weatherProvider'
 import { audioEngine } from './audio/audioEngine'
 import type { Id } from './catalog'
-import { masks, stroke, threshold, type Action, type Boot, type Mask, type UV } from './state/boot'
+import { masks, papers, stroke, threshold, type Action, type Boot, type Mask, type Paper, type UV } from './state/boot'
 
 type Props = {
   screen:Focus
@@ -76,6 +77,7 @@ function Model({screen,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen
       ?{mode:screen.story&&screen.shelvesOpen?'idle':screen.mode,display:screen.display,shelves:screen.shelvesOpen,poster:screen.posterFocus,arrive:screen.arrive}
       :{mode:'idle',display:null,shelves:false,poster:null,arrive:screen.arrive},
     reduced,
+    state.phase==='cleaning',
   )
   const latest=useRef({state,choose,mood,brightness,roomLightOn,lampOn,rightCurtainOpen,balconyOpen,speakerPlaying,speakerVolume,weather})
   useLayoutEffect(()=>{
@@ -113,6 +115,7 @@ function Model({screen,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen
     if(screen.mode!=='idle'&&!shelfInteractive)return
     const canvas=gl.domElement
     const ray=new Raycaster()
+    const cleanup=mountLitterDrag(desk,camera,canvas,{invalidate,reduced,remove:id=>send({type:'REMOVE_TRASH',id})})
     let drag:{pointer:number,id:Mask,last:UV}|undefined
     let pressed:number|undefined
     function ndc(e:PointerEvent){
@@ -147,9 +150,18 @@ function Model({screen,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen
       return {x:v.x+.5,y:v.y+.5}
     }
     function down(e:PointerEvent){
-      if(e.button!==0||!e.isPrimary||drag)return
+      if(e.button!==0||!e.isPrimary||drag||cleanup.busy)return
       pressed=e.pointerId
       if(shelfInteractive||latest.current.state.phase!=='cleaning')return
+      const point=ndc(e)
+      const hit=read(e)
+      const lift=(id:Paper)=>{
+        if(latest.current.state.removed.has(id)||!cleanup.start(id,e.pointerId,point))return false
+        pressed=undefined
+        canvas.setPointerCapture(e.pointerId)
+        return true
+      }
+      if(hit&&papers.includes(hit as Paper)&&lift(hit as Paper))return
       let distance=Infinity
       for(const id of masks){
         if(latest.current.state.tiles[id].size>=threshold)continue
@@ -164,9 +176,24 @@ function Model({screen,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen
         pressed=undefined
         canvas.setPointerCapture(e.pointerId)
         move(e)
+      }else{
+        const radius=e.pointerType==='touch'?21:11
+        let closest:Paper|undefined, best=radius*radius
+        for(const id of papers){
+          if(latest.current.state.removed.has(id))continue
+          const v=desk.anchors.get(id)?.getWorldPosition(new Vector3()).project(camera)
+          if(!v||v.z<-1||v.z>1)continue
+          const d=((v.x-point.x)*canvas.clientWidth/2)**2+((v.y-point.y)*canvas.clientHeight/2)**2
+          if(d<best){best=d;closest=id}
+        }
+        if(closest)lift(closest)
       }
     }
     function move(e:PointerEvent) {
+      if(cleanup.pointer!==undefined){
+        if(e.pointerId===cleanup.pointer)cleanup.move(ndc(e))
+        return
+      }
       if(drag){
         if(e.pointerId!==drag.pointer)return
         const pos=uv(e,drag.id)
@@ -177,12 +204,18 @@ function Model({screen,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen
       }else if(e.pointerType!=='touch'&&latest.current.state.phase==='explore')hover(read(e))
     }
     function cancel(){
-      const id=drag?.pointer
+      const id=drag?.pointer??cleanup.pointer
+      cleanup.release()
       drag=undefined;pressed=undefined
       if(id!==undefined&&canvas.hasPointerCapture(id))canvas.releasePointerCapture(id)
     }
     function leave(){hover(null)}
     function press(e:PointerEvent){
+      if(cleanup.pointer===e.pointerId){
+        cleanup.release(ndc(e),e.pointerType==='touch')
+        if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId)
+        return
+      }
       if(!e.isPrimary||e.button!==0)return
       if(drag?.pointer===e.pointerId)move(e)
       else if(pressed===e.pointerId){
@@ -209,6 +242,7 @@ function Model({screen,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen
     window.addEventListener('keydown',key)
     return ()=>{
       cancel()
+      cleanup.dispose()
       canvas.removeEventListener('pointerdown',down)
       canvas.removeEventListener('pointermove',move)
       canvas.removeEventListener('pointerleave',leave)
@@ -219,11 +253,12 @@ function Model({screen,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen
       window.removeEventListener('blur',cancel)
       window.removeEventListener('keydown',key)
     }
-  },[gl,camera,desk,hover,screen.mode,shelfInteractive,onVolumeSave,send,state.phase,size.width,size.height])
+  },[gl,camera,desk,hover,screen.mode,shelfInteractive,onVolumeSave,send,state.phase,size.width,size.height,invalidate,reduced])
   useEffect(()=>()=>{outdoors.dispose();lights.dispose();desk.dispose()},[desk,lights,outdoors])
+  const inspection=screen.story??(screen.utility==='water_bottle'?'water_bottle':null)
   return <>
     <primitive object={desk.root} />
-    {screen.story&&<InspectionPass focus={screen} id={screen.story} desk={desk} reduced={reduced}/>}
+    {inspection&&<InspectionPass focus={screen} id={inspection} desk={desk} reduced={reduced}/>}
   </>
 }
 

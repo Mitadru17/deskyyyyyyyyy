@@ -71,8 +71,8 @@ export function posterCameraPath(camera:PerspectiveCamera,desk:Desk,w:number,h:n
 
 // Build both end poses once per viewport. Local +Z is the screen normal.
 // With parallel glass and film planes the four projected corners form a rectangle.
-export function cameraPath(camera:PerspectiveCamera,desk:Desk,w:number,h:number,display:DisplayId='monitor'){
-  const points=fit(camera,desk,w,h)
+export function cameraPath(camera:PerspectiveCamera,desk:Desk,w:number,h:number,display:DisplayId='monitor',cleaning=false){
+  const points=fit(camera,desk,w,h,cleaning)
   const start=camera.clone()
   const glass=desk.objects.get(display)!.getObjectByName('screen_surface')!
   const corners=(glass.userData.corners as number[][]).map(xyz=>glass.localToWorld(new Vector3().fromArray(xyz)))
@@ -107,7 +107,7 @@ export function cameraPath(camera:PerspectiveCamera,desk:Desk,w:number,h:number,
   }
 }
 
-export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,display,shelves,poster,arrive}:CameraLink,reduced:boolean){
+export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,display,shelves,poster,arrive}:CameraLink,reduced:boolean,cleaning=false){
   const {camera,size,invalidate}=useThree()
   const targetKey=shelves?'__shelves__':poster?poster:(display??'monitor')
   const path=useRef<ReturnType<typeof cameraPath>|ReturnType<typeof shelvesCameraPath>|ReturnType<typeof posterCameraPath>|null>(null)
@@ -124,13 +124,13 @@ export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,dis
       ?shelvesCameraPath(camera,desk,size.width,size.height)
       :poster
         ?posterCameraPath(camera,desk,size.width,size.height,poster)
-        :cameraPath(camera,desk,size.width,size.height,display??'monitor')
+        :cameraPath(camera,desk,size.width,size.height,display??'monitor',cleaning)
     path.current=current
     current.apply(travel.current.progress)
     invalidate()
     let frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(()=>project(current.points))})
     return ()=>cancelAnimationFrame(frame)
-  },[camera,desk,project,size.width,size.height,targetKey,shelves,poster,display,invalidate])
+  },[camera,desk,project,size.width,size.height,targetKey,shelves,poster,display,invalidate,cleaning])
 
   useLayoutEffect(()=>{
     const current=path.current

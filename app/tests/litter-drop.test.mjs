@@ -1,0 +1,80 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {PerspectiveCamera, Vector2, Vector3} from 'three'
+import {dropAtOpening} from '../src/scene/litterDrag.ts'
+
+test('only the projected bin opening accepts a released object',()=>{
+  const camera=new PerspectiveCamera(44,400/500,.01,10)
+  camera.position.set(0,1,2)
+  camera.lookAt(0,0,0)
+  camera.updateMatrixWorld()
+  const opening=new Vector3(.21,-.40,.35)
+  const center=opening.clone().project(camera)
+  const hit=new Vector2(center.x,center.y)
+  assert(dropAtOpening(hit,opening,.101,400,500,camera,false))
+  assert(dropAtOpening(hit.clone().add(new Vector2(0,15*2/500)),opening,.101,400,500,camera,true))
+  assert(!dropAtOpening(hit.clone().add(new Vector2(.28,0)),opening,.101,400,500,camera,true))
+  assert(!dropAtOpening(hit,new Vector3(0,4,5),.101,400,500,camera,false))
+})
+
+test('litter lifts, returns on a miss and only removes after falling below the rim',async()=>{
+  const {Group}=await import('three')
+  const {mountLitterDrag}=await import('../src/scene/litterDrag.ts')
+  const scene=new Group(), node=new Group(), contact=new Group(), opening=new Group()
+  node.position.set(-.26,.02,0)
+  contact.name='trash_contact'
+  node.add(contact)
+  opening.name='waste_bin_opening'
+  opening.userData.dropRadius=.101
+  opening.position.set(.6,-.45,0)
+  scene.add(node,opening)
+  const fakeDesk={root:scene,objects:new Map([['trash_01',node]])}
+  const canvas={dataset:{},clientWidth:400,clientHeight:500}
+  const camera=new PerspectiveCamera(44,400/500,.01,10)
+  camera.position.set(0,1,2)
+  camera.lookAt(0,0,0)
+  camera.updateMatrixWorld()
+  const rootPos=node.position.clone(), results=[]
+  const callbacks=new Map()
+  const originalRequest=globalThis.requestAnimationFrame,originalCancel=globalThis.cancelAnimationFrame
+  let counter=0
+  globalThis.requestAnimationFrame=fn=>{callbacks.set(++counter,fn);return counter}
+  globalThis.cancelAnimationFrame=id=>callbacks.delete(id)
+  const next=ms=>{
+    assert.equal(callbacks.size,1)
+    const [id,fn]=callbacks.entries().next().value
+    callbacks.delete(id)
+    fn(performance.now()+ms)
+  }
+  const project=pos=>{
+    const {x,y}=pos.clone().project(camera)
+    return new Vector2(x,y)
+  }
+  try{
+    const drag=mountLitterDrag(fakeDesk,camera,canvas,{invalidate(){},remove:id=>results.push(id),reduced:false})
+    assert(drag.start('trash_01',1,project(rootPos)))
+    next(60)
+    assert(node.position.y>rootPos.y)
+    assert.equal(contact.visible,false)
+    drag.release(project(rootPos))
+    next(350)
+    assert(node.position.distanceTo(rootPos)<.001)
+    assert.equal(contact.visible,true)
+    assert.deepEqual(results,[])
+    assert(drag.start('trash_01',1,project(rootPos)))
+    drag.move(project(opening.position))
+    next(60)
+    drag.release(project(rootPos),true) // touch release omitted its last point
+    next(280)
+    assert.deepEqual(results,[])
+    next(540)
+    assert.deepEqual(results,['trash_01'])
+    assert.equal(node.visible,false)
+    assert(node.position.y<opening.position.y)
+    drag.dispose()
+    assert(node.position.distanceTo(rootPos)<.001)
+  }finally{
+    globalThis.requestAnimationFrame=originalRequest
+    globalThis.cancelAnimationFrame=originalCancel
+  }
+})

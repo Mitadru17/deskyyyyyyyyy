@@ -3,6 +3,8 @@ import { createKit, group, black,dark,trim,ink,pink,cyan,type Vec,type Kit } fro
 import { lookup,type Id,type Mode } from './catalog'
 import { dust, paint, poster, slate } from './textures'
 import { addProps, keys } from './props'
+import { addWasteBin } from './litter'
+import { addDrape } from './scene/curtain'
 
 function foliage(k:Kit,parent:T.Group,leaves:[Vec,Vec,number][],potColor:string,potR:number,potH:number,leafColor:string){
   k.cyl(parent,[0,potH/2,0],potR,potH,potColor,18).userData.roomExtent=true
@@ -44,20 +46,29 @@ function room(k:Kit) {
     c.fillStyle='#ffe29c';for(let i=0;i<14;i++)c.fillRect(24+(i*37)%200,230+(i*29)%110,7,10)
   }))
   balcSky.userData.roomExtent=true
-  const balMetal=new T.MeshStandardMaterial({ color:'#414958', roughness:.44, metalness:.37 })
-  const tileA=new T.MeshStandardMaterial({ color:'#68616a', roughness:.88 })
-  const tileB=new T.MeshStandardMaterial({ color:'#726b70', roughness:.92 })
+  const balMetal=new T.MeshStandardMaterial({ color:'#4b515b', roughness:.55, metalness:.33 })
+  const stucco=new T.MeshStandardMaterial({ color:'#77716b', roughness:.93 })
+  const granite=new T.MeshStandardMaterial({ color:'#514b49', roughness:.83 })
+  const redOxide=new T.MeshStandardMaterial({ color:'#765b50', roughness:.90 })
   const ashGlaze=new T.MeshStandardMaterial({ color:'#777886', roughness:.31, metalness:.12 })
-  box(balc,[0,-.32,.14],[.42,.022,.28],trim).userData.roomExtent=true
-  for(let row=0;row<3;row++) for(let col=0;col<5;col++){
-    box(balc,[(col-2)*.082,-.306,.062+row*.085],[.080,.007,.082],(col+row)%3===0?tileA:tileB)
+  // A recessed opening with a real threshold and a deeper cantilevered slab.
+  box(balc,[-.184,.011,.14],[.062,.84,.21],stucco,.003).userData.roomExtent=true
+  box(balc,[.151,.011,.14],[.018,.84,.21],stucco,.003).userData.roomExtent=true
+  box(balc,[-.012,.398,.107],[.35,.054,.32],stucco,.003).userData.roomExtent=true
+  box(balc,[-.010,-.324,.17],[.342,.031,.145],granite,.003).userData.roomExtent=true
+  box(balc,[-.014,-.355,.036],[.410,.048,.34],stucco,.003).userData.roomExtent=true
+  box(balc,[-.014,-.324,.017],[.380,.02,.284],granite,.002)
+  for(let row=0;row<2;row++) for(let col=0;col<3;col++){
+    box(balc,[-.014+(col-1)*.125,-.310,-.054+row*.135],[.122,.011,.132],redOxide)
   }
-  box(balc,[0,-.02,.20],[.42,.020,.026],balMetal,.004).userData.roomExtent=true
-  box(balc,[0,-.268,.20],[.40,.010,.015],balMetal,.002)
-  for(const rx of [-.19,-.14,-.09,-.04,.01,.06,.11,.16,.19]){
+  // Steel railing mounts to the outer edge of the slab rather than blocking the doorway.
+  const railZ=-.102
+  box(balc,[0,.004,railZ],[.408,.022,.024],balMetal,.003).userData.roomExtent=true
+  box(balc,[0,-.263,railZ],[.40,.011,.013],balMetal,.002)
+  for(const rx of [-.19,-.144,-.096,-.048,0,.048,.096,.144,.19]){
     const end=Math.abs(rx)>.18
-    box(balc,[rx,-.166,.20],[end?.017:.007,.28,end?.018:.009],balMetal,.001).userData.roomExtent=true
-    if(end)box(balc,[rx,-.298,.20],[.032,.006,.032],balMetal,.002)
+    box(balc,[rx,-.152,railZ],[end?.016:.006,.30,end?.018:.009],balMetal,.001).userData.roomExtent=true
+    if(end)box(balc,[rx,-.299,railZ],[.027,.007,.030],balMetal,.002)
   }
   // Non-interactive pedestal table, ceramic ashtray and closed pack.
   cyl(balc,[.04,-.178,.081],.079,.014,'#5f4640',32).userData.roomExtent=true
@@ -72,20 +83,14 @@ function room(k:Kit) {
   box(balc,[.078,-.1625,.083],[.009,.001,.015],'#815151',.0002).rotation.y=-.21
 
   // Left curtain (toggles balcony reveal + title sync)
-  const leftCurtain=object('left_curtain',wall,[-.98,.47,.035],[0,.02,.025])
+  const leftCurtain=object('left_curtain',wall,[-.98,.47,.054],[0,.02,.025])
   const curtA=new T.MeshStandardMaterial({color:'#1f1e34',roughness:.88,metalness:.01})
   const curtB=new T.MeshStandardMaterial({color:'#29263c',roughness:.88,metalness:.01})
-  const leftPanels=group(leftCurtain,'left_curtain_panels',[0,0,0])
+  const leftPanels=group(leftCurtain,'left_curtain_panels',[-.04,0,0])
   leftPanels.userData.excludeFit=true
-  leftPanels.userData.ownModel=true
-  for(let i=0;i<6;i++){
-    const strip=box(leftPanels,[-.12+i*.048,0,0],[.05,.84,.045],i%2?curtA:curtB,.014)
-    strip.castShadow=false
-    strip.userData.excludeFit=true
-    strip.userData.proxyVisual=true
-  }
-  box(leftCurtain,[0,.43,0],[.34,.014,.016],ink) // fixed track rod defines constant fit envelope
-  box(wall,[-1.00,.92,.025],[.38,.014,.016],ink).userData.roomExtent=true
+  const shapeLeft=addDrape(leftPanels,.35,.84,6)
+  shapeLeft(0)
+  box(leftCurtain,[-.085,.43,-.004],[.46,.009,.013],ink) // fixed track rod defines constant fit envelope
 
   // Far-left decorative drape extending left of balcony reveal
   for(let i=0;i<8;i++){
@@ -122,21 +127,16 @@ function room(k:Kit) {
   sillPot.traverse(c=>{if(c!==sillPot)c.userData.proxyVisual=true})
 
   // Right curtains (independent animated curtain panels)
-  const rightCurtain=object('right_curtain',wall,[1.72,.47,.05],[.17,.03,.02])
-  box(wall,[1.72,.90,.045],[.58,.014,.014],ink).userData.roomExtent=true
-  const rcLeft=group(rightCurtain,'right_curtain_left',[-.17,0,0])
-  const rcRight=group(rightCurtain,'right_curtain_right',[.17,0,0])
-  rcLeft.userData.excludeFit=true; rcLeft.userData.ownModel=true
-  rcRight.userData.excludeFit=true; rcRight.userData.ownModel=true
-  for(const sideGroup of [rcLeft,rcRight]){
-    for(let i=0;i<4;i++){
-      const p=box(sideGroup,[-.045+i*.03,0,0],[.036,.82,.035],i%2?curtA:curtB,.01)
-      p.castShadow=false
-      p.userData.excludeFit=true
-      p.userData.proxyVisual=true
-    }
-  }
-  box(rightCurtain,[0,.43,-.005],[.50,.014,.016],ink) // fixed track rod defines constant fit envelope
+  // The hardware is room-side of the sill and pot for the full travel.
+  const rightCurtain=object('right_curtain',wall,[1.72,.47,.13],[.17,.03,.02])
+  const rcLeft=group(rightCurtain,'right_curtain_left',[-.12,0,0])
+  const rcRight=group(rightCurtain,'right_curtain_right',[.12,0,0])
+  rcLeft.userData.excludeFit=true
+  rcRight.userData.excludeFit=true
+  const shapeRightLeft=addDrape(rcLeft,.244,.82,5)
+  const shapeRightRight=addDrape(rcRight,.244,.82,5)
+  shapeRightLeft(0);shapeRightRight(0)
+  box(rightCurtain,[0,.421,-.005],[.61,.009,.013],ink) // fixed track rod defines constant fit envelope
 
   // Two upper-right floating wall shelves (V3-02)
   const shelves=object('shelves',wall,[1.02,.56,.095],[0,-.115,.09])
@@ -191,6 +191,7 @@ function room(k:Kit) {
     [[0,.82,-.04],[.16,.12,.16],.1],
   ],'#2d303d',.11,.24,'#255c3c')
   bigPlant.traverse(c=>{if(c!==bigPlant)c.userData.proxyVisual=true})
+  const wasteBin=addWasteBin(k,env)
 
   // Desk (slightly widened 1.94 -> 2.14m so water bottle beside Monster & tablet right fit with breathing room)
   const desk=group(env,'desk',[0,0,0])
@@ -203,7 +204,6 @@ function room(k:Kit) {
   box(mat,[0,-.002,.063],[1.98,.004,.69],padMat,.002)
   box(mat,[0,0,.401],[1.96,.0004,.0014],trim)
   const bounce=haze(mat,[.03,.00015,-.08],1.58,.55,'#143bdd',.35,true)
-  cord(desk,[[-.198,.012,.191],[-.255,.007,.159],[-.435,.007,.147],[-.669,.007,.153],[-.909,.006,.104],[-.982,-.09,.108]],.0027,'#e7dfd0')
   cord(desk,[[.053,.24,-.28],[.008,.083,-.31],[.24,.008,-.303],[.53,.008,-.36],[.734,.006,-.444],[.84,-.29,-.456]],.003,ink)
   cord(desk,[[-.218,.016,-.151],[-.146,.009,-.173],[-.076,.008,-.226],[-.092,.008,-.44],[-.1,-.13,-.457]],.003,ink)
   const prints: [Id,number,number,number,number][]=[
@@ -236,8 +236,8 @@ function room(k:Kit) {
   const notebook=light('#435fff',.24,[-.44,.33,-.033],.81)
   light('#ff8d66',.6,[.93,.5,.12],1.18)
   return {
-    wall,desk,mat,shelfUpper,shelfLower,leftPanels,rcLeft,rcRight,shadeMat,lampLight,
-    win,winSky,balc,balcSky,sillPot,plantU,plantL,bigPlant,
+    wall,desk,mat,shelfUpper,shelfLower,leftPanels,rcLeft,rcRight,shapeLeft,shapeRightLeft,shapeRightRight,shadeMat,lampLight,
+    win,winSky,balc,balcSky,sillPot,plantU,plantL,bigPlant,wasteBin,
     light:{key,hemi,wash,bounce,stack,notebook,lampLight,winSpill},
   }
 }

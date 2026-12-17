@@ -2,12 +2,14 @@ import * as T from 'three'
 import type {Desk} from '../scene'
 import type {StoryId,Turn} from '../stories'
 
+export type InspectionId=StoryId|'water_bottle'
+
 const smooth=(v:number,a:number,b:number)=>T.MathUtils.smoothstep(v,a,b)
 const rad=T.MathUtils.degToRad
 
 // Keep the real hierarchy intact. The flight path uses a centre pivot in world
 // coordinates, then converts each frame back to the original local coordinates.
-export function inspectionPose(desk:Desk,id:StoryId){
+export function inspectionPose(desk:Desk,id:InspectionId){
   const node=desk.objects.get(id)!
   const parent=node.parent!
   const core=id==='perfume'||id==='headphones'
@@ -48,7 +50,9 @@ export function inspectionPose(desk:Desk,id:StoryId){
     }else{
       clear.set(.355,raised.y,.52)
     }
-    const targetHeight=Math.min(h*(portrait?.705:.61),w*(portrait?.635:.365))
+    const targetHeight=id==='water_bottle'
+      ?Math.min(h*(portrait?.55:.53),w*(portrait?.52:.32))
+      :Math.min(h*(portrait?.705:.61),w*(portrait?.635:.365))
     const depth=fitSize*camera.projectionMatrix.elements[5]*h/(2*targetHeight)
     const x=portrait?0:.428,y=portrait?.14:-.061
     end.set(x,y,0).unproject(camera)

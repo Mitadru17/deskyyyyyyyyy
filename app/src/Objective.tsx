@@ -42,7 +42,7 @@ export function Markers({state,locate,position,live}:{state:Boot,locate:(id:Id)=
     {state.phase==='cleaning'&&<>
       {papers.map((id,n)=>!state.removed.has(id)&&
         <button data-next="true" data-paper={id} key={id} style={position(id)}
-          className="pickup" aria-label={'Remove '+lookup(id).label.toLowerCase()}
+          className={'pickup'+(live?' pickup-live':'')} aria-label={'Remove '+lookup(id).label.toLowerCase()}
           onPointerUp={e=>{
             // A swipe may suppress the next compatibility click on touch devices.
             if(e.pointerType!=='touch'||!e.isPrimary)return

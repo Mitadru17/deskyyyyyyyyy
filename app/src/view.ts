@@ -3,11 +3,11 @@ import { type Id } from './catalog'
 import { type Desk } from './scene'
 
 export type Point = {x:number,y:number}
-export type Projection = Partial<Record<Id,Point>>
+export type Projection = Partial<Record<Id|'waste_bin',Point>>
 
 // Fit the extended seated room composition rather than off-edge wall extremes.
 // Bounds exclude GLBs and lower floor-level extensions so camera framing remains seated at the desk.
-export function fit(camera:T.PerspectiveCamera,desk:Desk,w:number,h:number) {
+export function fit(camera:T.PerspectiveCamera,desk:Desk,w:number,h:number,cleaning=false) {
   camera.position.set(0.16,.91,2.38)
   camera.lookAt(0.16,.35,-0.04)
   camera.updateMatrixWorld()
@@ -18,6 +18,14 @@ export function fit(camera:T.PerspectiveCamera,desk:Desk,w:number,h:number) {
   const bounds=new T.Box2()
   const v=new T.Vector3()
   const tmp=new T.Box3()
+  const bin=desk.root.getObjectByName('waste_bin_opening')
+  const addBounds=(box:T.Box3)=>{
+    if(box.isEmpty())return
+    for(let i=0;i<8;i++) {
+      v.set(i&1?box.max.x:box.min.x, i&2?box.max.y:box.min.y, i&4?box.max.z:box.min.z).project(camera)
+      bounds.expandByPoint(new T.Vector2(v.x,v.y))
+    }
+  }
   for (const group of desk.objects.values()) {
     const box=new T.Box3()
     group.traverse(node=>{
@@ -26,12 +34,9 @@ export function fit(camera:T.PerspectiveCamera,desk:Desk,w:number,h:number) {
         box.union(tmp)
       }
     })
-    if(box.isEmpty()) continue
-    for(let i=0;i<8;i++) {
-      v.set(i&1?box.max.x:box.min.x, i&2?box.max.y:box.min.y, i&4?box.max.z:box.min.z).project(camera)
-      bounds.expandByPoint(new T.Vector2(v.x,v.y))
-    }
+    addBounds(box)
   }
+  if(cleaning&&bin?.parent)addBounds(tmp.setFromObject(bin.parent,true))
   const center=bounds.getCenter(new T.Vector2())
   const size=bounds.getSize(new T.Vector2())
   const scale=Math.min(1.88/size.x,1.88/size.y)
@@ -42,6 +47,10 @@ export function fit(camera:T.PerspectiveCamera,desk:Desk,w:number,h:number) {
   for(const [id,marker] of desk.anchors){
     marker.getWorldPosition(v).project(camera)
     result[id]={x:(1+v.x)*w/2,y:(1-v.y)*h/2}
+  }
+  if(cleaning&&bin){
+    bin.getWorldPosition(v).project(camera)
+    result.waste_bin={x:(1+v.x)*w/2,y:(1-v.y)*h/2}
   }
   return result
 }

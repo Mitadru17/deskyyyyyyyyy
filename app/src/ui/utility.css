@@ -16,6 +16,7 @@
   background:#0c1015;color:#d8ff4f;padding:18px;border:2px solid #15151a;text-align:center
 }
 .clock-digits{font:normal clamp(42px,10vw,64px)/1 Impact,'Arial Black',sans-serif;letter-spacing:.04em}
+.bottle-message{font-size:clamp(26px,5vw,38px)}
 .clock-meta{margin-top:8px;font-size:12px;color:#9eb5c9;text-transform:uppercase}
 .clock-weather{
   padding:10px 12px;border:1px dashed #15151a;background:#ebe6d8;font-size:12px;
@@ -38,4 +39,21 @@
 
 @media(hover:hover){
   .utility-close:hover,.rgb-reset:hover{background:#ff478f;color:#15151a}
+}
+
+/* Leave the camera-right (or portrait upper) inspection hold visible. */
+.utility-panel[data-bottle-live]{
+  inset: auto auto auto 4vw; top:50%; transform:translateY(-50%);
+  width:min(440px,41vw); max-height:90dvh; overflow:auto;
+}
+.utility-panel[data-bottle-live]::backdrop{background:rgba(8,8,16,.18)}
+@media (max-aspect-ratio:1/1) and (min-height:541px){
+  .utility-panel[data-bottle-live]{
+    inset:auto 0 max(12px,env(safe-area-inset-bottom)) 0; transform:none;
+    width:min(480px,92vw); max-height:39dvh;
+  }
+  .utility-panel[data-bottle-live] .utility-body{padding:10px;gap:8px}
+  .utility-panel[data-bottle-live] .clock-readout{padding:10px}
+  .utility-panel[data-bottle-live] .bottle-message{font-size:clamp(17px,4.6vw,22px)}
+  .utility-panel[data-bottle-live] .rgb-mood{padding:5px 8px;min-height:44px}
 }

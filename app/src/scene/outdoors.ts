@@ -112,32 +112,45 @@ function createVista(parent: T.Group, balcony: boolean) {
   const leaves = new T.MeshBasicMaterial()
   const box = new T.BoxGeometry()
   const sphere = new T.IcosahedronGeometry(1, 2)
-  const groups = new Map<T.Material, { geometry: T.BufferGeometry; objects: T.Object3D[] }>()
-  function add(material: T.Material, x: number, y: number, z: number, w: number, h: number, d: number, leaf = false) {
+  const groups = new Map<T.Material, { geometry: T.BufferGeometry; objects: T.Object3D[]; tints: string[] }>()
+  function add(material: T.Material, x: number, y: number, z: number, w: number, h: number, d: number, leaf = false, tint = '#ffffff') {
     const o = new T.Object3D()
     o.position.set(x, y, z)
     o.scale.set(w, h, d)
     o.rotation.z = leaf ? Math.sin(x * 42) * .35 : 0
     o.updateMatrix()
-    if (!groups.has(material)) groups.set(material, { geometry: leaf ? sphere : box, objects: [] })
-    groups.get(material)!.objects.push(o)
+    if (!groups.has(material)) groups.set(material, { geometry: leaf ? sphere : box, objects: [], tints: [] })
+    const batch = groups.get(material)!
+    batch.objects.push(o)
+    batch.tints.push(tint)
   }
+  // Residential terraces: cream/rendered concrete, pastel infill, deep sunshades,
+  // narrow balcony bays and rooftop tanks. Both views are Bengaluru-inspired, not maps.
   const buildings = balcony
-    ? [[-.28,.21,.14],[-.11,.25,.10],[.04,.19,.14],[.22,.29,.15],[.34,.17,.10]]
-    : [[-.30,.28,.13],[-.15,.20,.11],[0,.31,.15],[.16,.24,.12],[.29,.22,.12]]
+    ? [[-.28,.29,.13],[-.12,.23,.12],[.025,.34,.16],[.20,.29,.13],[.34,.19,.11]]
+    : [[-.31,.26,.12],[-.185,.34,.14],[-.025,.23,.12],[.12,.32,.15],[.28,.27,.13]]
+  const facadeTints=['#efcead','#e1d2b8','#e9bab1','#bad4cd','#d9d4c2']
   for (const [i, [x, h, w]] of buildings.entries()) {
-    const y = -.35, z = i % 2 ? -.137 : -.158
-    add(sides,x,y+h/2,z,w,h,.060)
-    add(walls,x-.004,y+h/2,z+.030,w-.012,h,.003)
-    add(sides,x,y+h,z+.009,w+.007,.010,.064)
-    if (i === 2 || i === 3) add(sides,x+.016,y+h+.015,z+.004,.041,.026,.028)
-    for (let floor = 0; floor < Math.floor((h-.025)/.044); floor++) {
-      for (const col of [-1,0,1]) {
-        const px = x + col * w * .27, py = y + h - .027 - floor*.044
-        add(sides,px,py,z+.033,.019,.025,.003)
-        if ((floor + 2*col + i) % 4 !== 0) add(glass,px,py,z+.036,.012,.017,.002)
-      }
-      if (i % 2 === 0) add(sides,x+.017,y+h-.043-floor*.044,z+.042,w*.64,.006,.016)
+    const y = -.27 - (i%3)*.021, z = i % 2 ? -.141 : -.162
+    add(sides,x,y+h/2,z,w,h,.038)
+    add(walls,x-.004,y+h/2,z+.019,w-.006,h,.005,false,facadeTints[i])
+    add(walls,x,y+h+.008,z+.005,w+.008,.015,.046,false,'#c7bdb0')
+    add(sides,x,y+h-.005,z+.027,w,.006,.014)
+    if (i===1 || i===3) {
+      add(walls,x-w*.23,y+h+.026,z+.001,.033,.035,.026,false,'#bfaa9b')
+      add(sides,x+w*.20,y+h+.018,z+.003,.026,.023,.022,false,'#9c998e')
+    }
+    // Counter-sunk stair window and a shaded balcony stack break the grid.
+    const stair=x+(i%2?.31:-.32)*w
+    add(sides,stair,y+h/2,z+.024,.014,h-.035,.004,false,'#ababa0')
+    for (let floor=0;floor<Math.floor((h-.025)/.049);floor++) {
+      const py=y+h-.035-floor*.049, bay=x+(i%2?-.11:.10)*w
+      add(sides,bay,py,z+.024,w*.53,.032,.003)
+      add(glass,bay-.009,py,z+.027,.012,.025,.002,false,(i+floor)%3===0?'#fff4d8':'#8a98a1')
+      add(glass,bay+.009,py,z+.027,.012,.025,.002,false,'#b9c4c4')
+      add(walls,bay,py+.019,z+.033,w*.62,.005,.019,false,'#d0c7bb')
+      add(walls,bay,py-.017,z+.038,w*.57,.006,.022,false,'#d5c4b9')
+      add(sides,bay,py-.008,z+.048,w*.51,.009,.002,false,'#aaa49d')
     }
   }
   for (const [i,x] of (balcony ? [-.31,.08,.29] : [-.29,-.12,.15,.33]).entries()) {
@@ -146,13 +159,14 @@ function createVista(parent: T.Group, balcony: boolean) {
     for (let n=0;n<8;n++) {
       const a=n*2.399
       const r=.035+(n%4)*.009
-      add(leaves,x+Math.cos(a)*.048,y+Math.sin(a)*.024+(n%3)*.014,z+Math.sin(n*1.7)*.016,r*1.16,r*.70,r*.56,true)
+      add(leaves,x+Math.cos(a)*.048,y+Math.sin(a)*.024+(n%3)*.014,z+Math.sin(n*1.7)*.016,r*1.16,r*.70,r*.56,true,['#b3b686','#8caa8d','#bbc59b'][n%3])
     }
   }
-  for (const [mat,{geometry,objects}] of groups) {
+  const instanceTint = new T.Color()
+  for (const [mat,{geometry,objects,tints}] of groups) {
     const mesh = new T.InstancedMesh(geometry,mat,objects.length)
     mesh.userData.decoration = true
-    objects.forEach((o,i)=>mesh.setMatrixAt(i,o.matrix))
+    objects.forEach((o,i)=>{mesh.setMatrixAt(i,o.matrix);mesh.setColorAt(i,instanceTint.set(tints[i]))})
     mesh.computeBoundingSphere()
     root.add(mesh)
   }
@@ -160,10 +174,10 @@ function createVista(parent: T.Group, balcony: boolean) {
   const materials = [walls,sides,glass,leaves]
   return {
     setPalette(p: ReturnType<typeof skyPalette>, phase: DayPhase, immediate: boolean) {
-      target[0].set(p.city).lerp(new T.Color(p.bot),phase==='day'?.26:.10)
-      target[1].set(p.city).multiplyScalar(.68)
+      target[0].set(p.city).lerp(new T.Color(p.bot),phase==='day'?.68:.21)
+      target[1].set(p.city).lerp(new T.Color(p.bot),phase==='day'?.27:.06)
       target[2].set(p.city).lerp(new T.Color(p.litWin),p.litAlpha*.59)
-      target[3].set(p.tree)
+      target[3].set(p.tree).lerp(new T.Color(p.bot),phase==='day'?.14:.03)
       if (immediate) materials.forEach((m,i)=>m.color.copy(target[i]))
     },
     tick(dt: number) { materials.forEach((m,i)=>m.color.lerp(target[i],1-Math.exp(-dt*3))) },

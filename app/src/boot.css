@@ -128,3 +128,11 @@ main[data-lit=false]{background:#05050a}
   .actions strong{display:none}
   .actions,.skip{bottom:calc(9px + var(--base))}
 }
+
+/* Litter is picked on the canvas; this button remains for keyboard and screen-reader input. */
+.pickup-live{pointer-events:none;opacity:0}
+.pickup-live:focus-visible{opacity:1}
+.boot[data-phase=cleaning] canvas[data-dragging-litter]{cursor:grabbing}
+.waste-cue{position:absolute;transform:translate(-50%,-145%);pointer-events:none;
+  background:#161521df;color:var(--paper);padding:3px 6px;letter-spacing:.14em;font:600 10px monospace}
+.stage:has(canvas[data-dragging-litter]) .waste-cue{color:var(--lime)}

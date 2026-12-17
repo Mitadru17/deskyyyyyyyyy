@@ -101,7 +101,7 @@ function App(){
     if(state.removed.has(id))return
     const r=main.current?.querySelector('[data-paper="'+id+'"]')?.getBoundingClientRect()
     const bin=document.getElementById('bin')?.getBoundingClientRect()
-    if(!reduced&&r&&bin){
+    if(!webgl&&!reduced&&r&&bin){
       const paper=document.createElement('span')
       paper.className='flying'
       paper.style.left=r.x+r.width/2+'px';paper.style.top=r.y+r.height/2+'px'
@@ -259,6 +259,8 @@ function App(){
         {selected&&<span className="pin shown current" style={position(selected)}>{lookup(selected).number}</span>}
       </div>}
       {webgl&&markers}
+      {webgl&&cleaning&&points.waste_bin&&<span className="waste-cue" data-waste-opening
+        style={{left:points.waste_bin.x,top:points.waste_bin.y}} aria-hidden="true">BIN</span>}
       {webgl&&explore&&visible.map(({id,label,number})=>{
         const point=points[id]
         if(!point)return null
@@ -276,7 +278,7 @@ function App(){
     {(phase==='blackout'||phase==='blink')&&<div className="lids" aria-hidden="true"/>}
     {job&&<div className="actions">
       {cleaning?<>
-        <strong>{webgl?'Drag to wipe. Tap × to toss.':'Tap × to toss. Choose a screen to wipe.'}</strong>
+        <strong>{webgl?'Drag litter into the bin. Wipe all three screens.':'Tap × to toss. Choose a screen to wipe.'}</strong>
         <div className="wipes">
           {masks.map((id,n)=>{
             const done=state.tiles[id].size>=threshold
@@ -329,7 +331,7 @@ function App(){
     {screen.posterFocus&&screen.mode==='focused'&&<PosterBar posterId={screen.posterFocus} exit={screen.exit}/>}
     {screen.story&&<Inspector id={screen.story} focus={screen} reduced={reduced} live={webgl}/>}
     {screen.display&&<DesktopScreen display={screen.display} mode={screen.mode} rect={screen.rect} exit={screen.exit} reduced={reduced}/>}
-    {screen.utility&&<UtilityPanel utility={screen.utility} lighting={saved.preferences.lighting} brightness={saved.preferences.rgbIntensity}
+    {screen.utility&&<UtilityPanel utility={screen.utility} bottleLive={webgl&&screen.utility==='water_bottle'} lighting={saved.preferences.lighting} brightness={saved.preferences.rgbIntensity}
       hydrationMin={hydrationMin} setLighting={setLighting} setBrightness={setRgbIntensity} setHydrationMin={setHydrationMin} exit={screen.exit}/>}
   </main>
 }

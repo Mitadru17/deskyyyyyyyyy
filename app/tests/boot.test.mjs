@@ -13,8 +13,8 @@ test('Gate 3 / opening sequence',async t=>{
   const compiled=process.env.PRODUCTION==='1'
   const server=compiled?await preview({preview:{host:'127.0.0.1',port:0}}):await createServer({server:{host:'127.0.0.1',port:0}})
   if(!compiled)await server.listen()
-  const url=server.resolvedUrls.local[0]
-  const browser=await chromium.launch({channel:'chrome'})
+  const url=server.resolvedUrls.local[0]+'?weather=clear&hour=16'
+  const browser=await chromium.launch(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{channel:'chrome'})
   const errors=[],warnings=new Set(),sizesChecked=[]
   if(capture)await mkdir(dir+'screens',{recursive:true})
   let trace
@@ -58,6 +58,26 @@ test('Gate 3 / opening sequence',async t=>{
     const [w,h]={laptop:[212,130],monitor:[280,154],upper_monitor:[328,138]}[id]
     return (u,v)=>[r.x+r.width/2+w*factor*(u-.5),r.y+r.height/2+h*factor*(v-.5)]
   }
+  async function litterPoints(p,id){
+    const paper=p.locator('[data-paper=trash_'+id+']')
+    const r=await paper.boundingBox()
+    const stage=await p.locator('.stage').boundingBox()
+    const target=await p.locator('[data-waste-opening]').evaluate(el=>[parseFloat(el.style.left),parseFloat(el.style.top)])
+    return {paper,start:[r.x+r.width/2,r.y+r.height/2],bin:[stage.x+target[0],stage.y+target[1]]}
+  }
+  async function mouseLitter(p,id,accept=true){
+    const {paper,start,bin}=await litterPoints(p,id)
+    await p.mouse.move(...start)
+    await p.mouse.down()
+    await p.locator('canvas[data-dragging-litter]').waitFor()
+    await p.mouse.move(...(accept?bin:start),{steps:6})
+    await p.mouse.up()
+    if(accept)await paper.waitFor({state:'detached'})
+    else{
+      await p.waitForTimeout(330)
+      assert.equal(await paper.count(),1,'a miss returns the litter without removing it')
+    }
+  }
   try{
     await t.test('First visit, blocked power, three papers, actual UV strokes and sequential emission',async()=>{
       const p=await fresh()
@@ -84,9 +104,8 @@ test('Gate 3 / opening sequence',async t=>{
       await wrong(p,'monitors','cleaning')
       await wrong(p,'laptop','cleaning')
       await p.keyboard.press('Escape')
-      for(const id of ['02','01','03']){
-        await p.locator('[data-paper=trash_'+id+']').click()
-      }
+      await mouseLitter(p,'02',false)
+      for(const id of ['02','01','03'])await mouseLitter(p,id)
       assert.equal(await p.locator('.pickup').count(),0)
       assert.equal(await now(p),'cleaning')
       for(const id of ['laptop','monitor','upper_monitor']){
@@ -171,7 +190,7 @@ test('Gate 3 / opening sequence',async t=>{
           for(const b of document.querySelectorAll('.pickup,.wipe-cue,.wipes button,.all,.skip,.ticket')){
             const r=b.getBoundingClientRect()
             if(r.left<0||r.top<0||r.right>innerWidth||r.bottom>innerHeight||!r.width)obscured.push(b.className)
-            if(!b.matches('.ticket,.wipe-cue')&&!b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)))obscured.push(b.className)
+            if(!b.matches('.ticket,.wipe-cue,.pickup-live')&&!b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)))obscured.push(b.className)
           }
           const upper=document.querySelector('[data-dust=dust_upper_monitor]').getBoundingClientRect()
           const ticket=document.querySelector('.ticket').getBoundingClientRect()
@@ -210,9 +229,12 @@ test('Gate 3 / opening sequence',async t=>{
       await touch('touchMove',.9,.73)
       await touch('touchEnd',.9,.73)
       await cue.waitFor({state:'detached'})
-      for(let i=0;i<3;i++){
-        await p.locator('.pickup').first().tap()
-        assert.equal(await p.locator('.pickup').count(),2-i,'mobile paper '+i)
+      for(const id of ['01','02','03']){
+        const {paper,start,bin}=await litterPoints(p,id)
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:start[0],y:start[1]}]})
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:bin[0],y:bin[1]}]})
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+        await paper.waitFor({state:'detached'})
       }
       for(const name of ['main','upper']){
         await p.getByLabel('Wipe '+name+' screen').tap()
@@ -249,7 +271,7 @@ test('Gate 3 / opening sequence',async t=>{
     })
     await t.test('Keyboard only, mid-clean reload, corrupted record and replay preservation',async()=>{
       const p=await fresh(true)
-      await p.goto(url+'?fallback')
+      await p.goto(url+'&fallback')
       await phase(p,'dark')
       await p.evaluate(key=>localStorage.setItem(key,'{bad'),key)
       await p.reload()

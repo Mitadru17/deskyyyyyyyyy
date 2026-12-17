@@ -24,7 +24,7 @@ export const MOODS: Record<Mood, MoodConfig> = {
 
 export function lighting(desk:Desk){
   const {key,hemi,wash,bounce,stack,notebook,lampLight,winSpill}=desk.light
-  const {shadeMat,leftPanels,rcLeft,rcRight}=desk.roomNodes
+  const {shadeMat,leftPanels,rcLeft,rcRight,shapeLeft,shapeRightLeft,shapeRightRight}=desk.roomNodes
   const speakerVolKnob=desk.objects.get('speaker')?.getObjectByName('speaker_volume_knob')
   const speakerInd=desk.objects.get('speaker')?.getObjectByName('speaker_indicator') as T.Mesh<T.BoxGeometry,T.MeshBasicMaterial>|undefined
   const screen=(id:'laptop'|'monitor'|'upper_monitor'|'tablet')=>{
@@ -121,15 +121,17 @@ export function lighting(desk:Desk){
     const rCurt=fade('rightCurtain',s.phase==='explore'?rightCurtainOpen:true,760)
     const bCurt=fade('balcony',s.phase==='explore'?balconyOpen:false,760)
     // Animate right window curtains smoothly
-    rcLeft.position.x=T.MathUtils.lerp(-.11,-.205,rCurt)
-    rcLeft.scale.x=T.MathUtils.lerp(1.55,.65,rCurt)
-    rcRight.position.x=T.MathUtils.lerp(.11,.205,rCurt)
-    rcRight.scale.x=T.MathUtils.lerp(1.55,.65,rCurt)
+    rcLeft.position.x=T.MathUtils.lerp(-.12,-.246,rCurt)
+    rcLeft.scale.x=T.MathUtils.lerp(1.01,.42,rCurt)
+    rcRight.position.x=T.MathUtils.lerp(.12,.246,rCurt)
+    rcRight.scale.x=T.MathUtils.lerp(1.01,.42,rCurt)
+    shapeRightLeft(rCurt);shapeRightRight(rCurt)
     winSpill.color.set(spillColor)
     winSpill.intensity=(0.06+0.48*rCurt*spillMult)*Math.max(0.25,Number(effectiveRoom))
     // Animate left balcony curtain smoothly
-    leftPanels.position.x=T.MathUtils.lerp(0,-.14,bCurt)
+    leftPanels.position.x=T.MathUtils.lerp(-.04,-.235,bCurt)
     leftPanels.scale.x=T.MathUtils.lerp(1.0,.38,bCurt)
+    shapeLeft(bCurt)
     // Update physical speaker volume knob rotation & live playing indicator
     const knobRotY=T.MathUtils.degToRad(-135+speakerVolume*270)
     if(speakerVolKnob)speakerVolKnob.rotation.y=knobRotY
