@@ -5,6 +5,7 @@ import {group,type Kit,type Vec} from '../kit'
 import {paint,randomSequence} from '../textures'
 
 const TAU=Math.PI*2
+export const MEDIA_CONTROLLER_MOUNTS = ['media_controller_a_replaceable', 'media_controller_b_replaceable'] as const
 const mat=(color:string,roughness=.63,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness})
 const rounded=(w:number,h:number,d:number,r:number)=>new RoundedBoxGeometry(w,h,d,2,r)
 const cylZ=(r:number,d:number,n=18)=>new T.CylinderGeometry(r,r,d,n).rotateX(Math.PI/2)
@@ -43,14 +44,18 @@ function panel(side:number,upper:boolean){
   const v:number[]=[],faces:number[]=[],uv:number[]=[]
   for(let skin=0;skin<2;skin++)for(let j=0;j<=R;j++)for(let i=0;i<=C;i++){
     const u=i/C*2-1,t=j/R,end=Math.abs(u)**4
-    const split=.173
-    const low=upper?split+.0014:.009+.009*end
-    const top=upper?.332+u*.018-.014*end:split-.0014
+    // Sculpt four independent covers; a swept front and offset tips
+    // keep the silhouette curved instead of a rectangular painted box.
+    const split=.184+u*.008-.005*end
+    const low=upper?split+.0025:.006+.014*end
+    const top=upper?(side<0?.353:.345)+u*.016-.008*end:split-.0025
     const y=T.MathUtils.lerp(low,top,t)
-    const depth=upper?(.094+.011*t):(.091+.006*t)
-    const z=u*depth+.006*t
-    const discSide=side>0&&!upper?.012*(.60+.40*Math.sin(t*Math.PI)):0
-    const x=side*(.041+.011*(y/.335)**3+.0065*(1-u*u)+discSide-skin*.0034)
+    const depth=(upper?.098+.009*t:.098+.004*Math.sin(t*Math.PI))
+    const z=u*depth+.004*t-.004*(1-t)
+    const swell=side>0&&!upper?.022*Math.sin(Math.PI*t*.94)**.85*Math.exp(-3.6*(u-.14)**2):0
+    const tip=upper?.015*(t**3)*(.34+.66*(u+1)/2):0
+    const edge=.0042*Math.abs(u)**7
+    const x=side*(.036+.0065*Math.sin(Math.PI*y/.363)+.0039*(1-u*u)+tip+swell-edge-skin*.0027)
     v.push(x,y,z);uv.push(i/C,t)
   }
   const stride=C+1,B=(R+1)*stride
@@ -76,37 +81,53 @@ function panel(side:number,upper:boolean){
 }
 
 function consoleDevice(k:Kit,node:T.Group){
-  const ivory=finish(mat('#dddeda',.44),'Ivory wave plates')
-  const inner=finish(mat('#17191f',.69),'Graphite thermal core')
-  const edge=finish(mat('#232631',.43),'Port rims and gloss spine')
-  const voidMat=finish(mat('#09090d',.96),'Recesses and vents')
-  const metal=finish(mat('#66717a',.48,.6),'Brushed port contacts')
-  const light=finish(new T.MeshBasicMaterial({color:'#4e78bf',toneMapped:false}),'Blue console light pipe')
+  const upperPlate=finish(mat('#f1efe8',.29),'Satin ivory upper wave plates')
+  const lowerPlate=finish(mat('#e1ded7',.53),'Fine-grain ivory lower covers')
+  const inner=finish(mat('#12141a',.70),'Recessed graphite thermal core')
+  const edge=finish(mat('#20242d',.28,.08),'Polished inset front spine')
+  const voidMat=finish(mat('#06070a',.94),'Deep vent gaps and disc opening')
+  const metal=finish(mat('#727d87',.47,.56),'Brushed port rims and contacts')
+  const light=finish(new T.MeshBasicMaterial({color:'#6b93cd',toneMapped:false}),'Recessed console status light')
   const p=parts(k,node)
-  p.add(rounded(.100,.010,.181,.004),[0,.005,-.002],inner)
-  p.add(rounded(.077,.316,.181,.014),[0,.169,0],inner)
-  p.add(rounded(.039,.290,.024,.006),[-.005,.163,.083],edge)
-  for(const side of [-1,1])for(const upper of [false,true])p.add(panel(side,upper),[0,0,0],ivory)
-  // The disc bay is outboard of the black spine; the vertical slot and eject
-  // button remain visible without using a logo decal or an impossible real hole.
-  p.add(rounded(.027,.141,.019,.004),[.037,.094,.091],ivory)
-  p.add(capsule(.0065,.103,.0028),[.041,.099,.102],edge)
-  p.add(capsule(.0033,.095,.0020),[.041,.099,.104],voidMat)
-  p.add(capsule(.010,.0040,.0024),[.043,.035,.102],metal)
-  p.add(capsule(.011,.0038,.0022),[-.012,.045,.097],metal)
-  for(const y of [.069,.086]){
-    p.add(capsule(.011,.0052,.0024),[-.009,y,.096],voidMat)
-    p.add(capsule(.0085,.0012,.0014),[-.009,y-.0008,.0975],metal)
+  // Thin foot and core step back from all four flared cover edges.
+  p.add(rounded(.095,.009,.194,.004),[0,.0045,-.006],inner)
+  p.add(rounded(.069,.329,.184,.017),[0,.174,-.005],inner)
+  p.add(rounded(.036,.283,.015,.004),[-.007,.164,.084],edge)
+  for(const side of [-1,1])for(const upper of [false,true])p.add(panel(side,upper),[0,0,0],upper?upperPlate:lowerPlate)
+
+  // Sculpted drive nose and concentric dark slot lip on the bulged lower cover.
+  const drive=rounded(.026,.142,.032,.011).rotateZ(.047)
+  p.add(drive,[.037,.096,.081],lowerPlate)
+  p.add(capsule(.0061,.098,.0033),[.040,.096,.0970],edge)
+  p.add(capsule(.0031,.093,.0024),[.040,.096,.0990],voidMat)
+  p.add(capsule(.0081,.0027,.0023),[.040,.037,.0971],metal)
+  p.add(capsule(.0093,.0028,.0025),[-.012,.035,.0922],metal)
+  for(const y of [.056,.073]){
+    p.add(capsule(.0092,.0036,.0024),[-.012,y,.0920],metal)
+    p.add(capsule(.0068,.0020,.0021),[-.012,y,.0932],voidMat)
+    p.add(capsule(.0045,.0007,.0007),[-.012,y-.0001,.0944],metal)
   }
-  for(let i=0;i<24;i++){
-    const z=-.067+i*.0058
-    p.add(capsule(.058,.0022,.0015),[-.003,.326,z],voidMat)
+  // Spaced top fins are separate geometry, not painted stripes on the exterior.
+  p.add(rounded(.054,.015,.159,.004),[0,.335,-.004],voidMat)
+  for(let i=0;i<25;i++){
+    const z=-.078+i*.0059
+    p.add(capsule(.051,.0039,.0024),[0,.344+Math.cos(i*.23)*.0018,z],inner)
   }
-  for(let i=0;i<19;i++){
-    const y=.097+i*.010
-    p.add(capsule(.050,.0021,.0020),[-.002,y,-.0908],voidMat)
+  p.add(rounded(.057,.216,.009,.004),[0,.200,-.095],voidMat)
+  for(let i=0;i<21;i++){
+    const y=.107+i*.0096
+    p.add(capsule(.052,.0020,.0028),[0,y,-.1005],inner)
   }
-  for(const x of [-.029,.022])p.add(capsule(.0023,.191,.0025),[x,.196,.0928],light)
+  // Back service panel stays below the main exhaust, independent of the shell.
+  p.add(rounded(.052,.048,.007,.003),[0,.064,-.097],edge)
+  for (const [x,y,w,h] of [[-.012,.075,.017,.006],[.013,.075,.015,.009],[-.011,.059,.014,.006],[.011,.057,.010,.008]]){
+    p.add(capsule(w,h,.0017),[x,y,-.101],metal)
+    p.add(capsule(w-.002,h-.002,.0017),[x,y,-.102],voidMat)
+  }
+  for(const x of [-.024,.013]){
+    const strip=capsule(.0016,.086,.0011).rotateZ(x<0?-.032:.025)
+    p.add(strip,[x,.295,.0915],light)
+  }
   p.flush()
 }
 
@@ -236,11 +257,12 @@ export function addMediaSetup(k:Kit,parent:T.Object3D){
 
   const console=group(root,'media_console_replaceable',[-.455,-.397,.099])
   consoleDevice(k,console)
-  const controllerA=group(root,'media_controller_a_replaceable',[.080,-.3268,.137])
-  const controllerB=group(root,'media_controller_b_replaceable',[.313,-.3268,.137])
+  const controllerA=group(root,MEDIA_CONTROLLER_MOUNTS[0],[.080,-.3268,.137])
+  const controllerB=group(root,MEDIA_CONTROLLER_MOUNTS[1],[.313,-.3268,.137])
   controllerA.rotation.set(-.23,-.06,0)
   controllerB.rotation.set(-.23,.10,0)
   controller(k,controllerA);controller(k,controllerB)
+  for(const node of [controllerA,controllerB])node.children.forEach(mesh=>{mesh.userData.proxyVisual=true})
   for(const side of [controllerA,controllerB]){
     const cradle=group(root,side.name+'_cradle',[side.position.x,-.392,.134])
     const rest=parts(k,cradle)

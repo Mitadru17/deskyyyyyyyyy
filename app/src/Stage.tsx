@@ -17,6 +17,8 @@ import { mountDesktopTextures } from './scene/desktopCanvas'
 import { createOutdoors } from './scene/outdoors'
 import { mountLitterDrag } from './scene/litterDrag'
 import { clothHand, createWipeCloth } from './scene/wipeCloth'
+import {createRoomInteractions,roomDefaults,type RoomAction,type RoomSettings} from './scene/roomInteractions'
+import {updateMinibar} from './scene/minibar'
 import { weatherStore, type WeatherSnapshot } from './env/weatherProvider'
 import { audioEngine } from './audio/audioEngine'
 import type { Id } from './catalog'
@@ -25,6 +27,7 @@ import { masks, papers, stroke, threshold, type Action, type Boot, type Mask, ty
 type Props = {
   screen:Focus
   roomView:boolean
+  balconyView:boolean
   state:Boot
   mood:Mood
   brightness:number
@@ -52,11 +55,13 @@ function apertureInView(node:Object3D,camera:Camera){
   return motionPoint.z> -1&&motionPoint.z<1&&Math.abs(motionPoint.x)<1.28&&Math.abs(motionPoint.y)<1.24
 }
 
-function Model({screen,roomView,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen,balconyOpen,speakerPlaying,speakerVolume,weather,onVolumeSave,send,reduced,project,choose,sit,hover,fail,clothControl,setClothPicked}:Props & {clothControl:{current:(()=>void)|null},setClothPicked:(value:boolean)=>void}) {
+function Model({screen,roomView,balconyView,state,mood,brightness,roomLightOn,lampOn,rightCurtainOpen,balconyOpen,speakerPlaying,speakerVolume,weather,onVolumeSave,send,reduced,project,choose,sit,hover,fail,clothControl,setClothPicked,roomControl,setRoomSettings}:Props & {clothControl:{current:(()=>void)|null},setClothPicked:(value:boolean)=>void,roomControl:{current:((id:RoomAction)=>void)|null},setRoomSettings:(state:RoomSettings)=>void}) {
   const [desk]=useState(createScene)
   const [lights]=useState(()=>lighting(desk))
+  const [roomActions]=useState(()=>createRoomInteractions(desk.root))
   const [outdoors]=useState(()=>createOutdoors(desk))
   const glbRef=useRef<LoadedModelsHandle|null>(null)
+  const watchRef=useRef<ReturnType<typeof mountWristwatch>|null>(null)
   const idleMotion=useRef(false)
   const headPointer=useRef({x:0,y:0})
   const {gl,scene,camera,size,invalidate}=useThree()
@@ -77,10 +82,12 @@ function Model({screen,roomView,state,mood,brightness,roomLightOn,lampOn,rightCu
     shadow.autoUpdate=false
     shadow.needsUpdate=true
     const watch=mountWristwatch(desk,invalidate)
+    watchRef.current=watch
     const handle=loadProductionModels(desk,()=>{watch.sync();shadow.needsUpdate=true;invalidate()})
     glbRef.current=handle
-    return ()=>{glbRef.current=null;watch.dispose();handle.dispose()}
+    return ()=>{glbRef.current=null;watchRef.current=null;watch.dispose();handle.dispose()}
   },[desk,invalidate])
+  useEffect(()=>{watchRef.current?.setInspect(screen.story==='watch')},[screen.story])
   useEffect(()=>{
     const desktopTex=mountDesktopTextures(desk,invalidate)
     return ()=>desktopTex.dispose()
@@ -98,8 +105,9 @@ function Model({screen,roomView,state,mood,brightness,roomLightOn,lampOn,rightCu
       :{mode:'idle',display:null,shelves:false,poster:null,arrive:screen.arrive},
     reduced,
     state.phase==='cleaning',
-    state.phase==='seating'?'seating':['loading','blackout','blink','seat_ready'].includes(state.phase)?'standing':null,
-    finishSeat,roomView,state.phase==='explore'&&!screen.active?headPointer:undefined,
+    state.phase==='seating'?'seating':state.phase==='seat_ready'?'standing':
+      state.phase==='blink'?'waking':state.phase==='loading'||state.phase==='blackout'?'prewake':null,
+    finishSeat,roomView,state.phase==='explore'&&!screen.active?headPointer:undefined,balconyView,
   )
   const latest=useRef({state,choose,mood,brightness,roomLightOn,lampOn,rightCurtainOpen,balconyOpen,speakerPlaying,speakerVolume,weather})
   useLayoutEffect(()=>{
@@ -128,6 +136,10 @@ function Model({screen,roomView,state,mood,brightness,roomLightOn,lampOn,rightCu
     )
     idleMotion.current=plantMotion||viewMotion
     const ext=outdoors.update(now,w,{reduced:reduced||(!rc&&!bo),rightOpen:rc,balconyOpen:bo,hidden})
+    const can=desk.objects.get('monster_can')?.getObjectByName('glb_visual_monster_can')
+    const fridgeMoving=updateMinibar(desk.root,can,now,reduced)
+    const roomMoving=roomActions.update(now,reduced)
+    if(fridgeMoving||roomMoving)invalidate()
     const moving=lights.update(state,reduced,now,glbRef.current?.emissives,scene,m,b,rl,lo,rc,bo,sp,sv,ext.spillColor,ext.spillMult,glbRef.current?.getSpeakerVolKnob(),w)
     // Do not redraw the static desk shadow map for rain, clocks, camera, or leaf movement.
     if(moving||state.phase==='cleaning')desk.light.key.shadow.needsUpdate=true
@@ -190,7 +202,16 @@ function Model({screen,roomView,state,mood,brightness,roomLightOn,lampOn,rightCu
     clothControl.current=toggleTool
     let drag:{pointer:number,id:Mask,last:UV}|undefined
     let pressed:number|undefined
-    let chairPressed=false
+    let chairPressed=false,roomPressed:RoomAction|null=null
+    function roomPick(e:PointerEvent){
+      ray.setFromCamera(ndc(e),camera)
+      return roomActions.pick(ray)
+    }
+    function roomToggle(id:RoomAction){
+      if(!roomView||balconyView||latest.current.state.phase!=='explore')return
+      setRoomSettings(roomActions.toggle(id));invalidate()
+    }
+    roomControl.current=roomToggle
     let hoverFrame=0,lastHover:PointerEvent|undefined
     const onChair=(e:PointerEvent)=>camera instanceof PerspectiveCamera&&chairHit(desk.roomNodes.gamingChair,ray,camera,ndc(e))
     function ndc(e:PointerEvent){
@@ -241,6 +262,9 @@ function Model({screen,roomView,state,mood,brightness,roomLightOn,lampOn,rightCu
     function down(e:PointerEvent){
       if(e.button!==0||!e.isPrimary||drag||cleanup.busy)return
       pressed=e.pointerId
+      if(roomView&&!balconyView&&latest.current.state.phase==='explore'){
+        roomPressed=roomPick(e);return
+      }
       chairPressed=latest.current.state.phase==='seat_ready'&&onChair(e)
       if(shelfInteractive||latest.current.state.phase!=='cleaning')return
       if(!clothPicked&&clothHit(e)){
@@ -307,7 +331,14 @@ function Model({screen,roomView,state,mood,brightness,roomLightOn,lampOn,rightCu
           send({type:'WIPE_SURFACE',id:drag.id,cells:stroke(drag.last,pos,e.pointerType==='touch')})
           drag.last=pos
         }
-      }else if(e.pointerType==='mouse'&&latest.current.state.phase==='explore'&&!roomView){
+      }else if(e.pointerType==='mouse'&&roomView&&!balconyView&&latest.current.state.phase==='explore'){
+        lastHover=e
+        if(!hoverFrame)hoverFrame=requestAnimationFrame(()=>{
+          hoverFrame=0
+          if(lastHover)canvas.style.cursor=roomPick(lastHover)?'pointer':''
+          lastHover=undefined
+        })
+      }else if(e.pointerType==='mouse'&&latest.current.state.phase==='explore'&&!roomView&&!balconyView){
         const point=ndc(e)
         headPointer.current={x:point.x,y:point.y}
         invalidate()
@@ -324,10 +355,10 @@ function Model({screen,roomView,state,mood,brightness,roomLightOn,lampOn,rightCu
       if(clothPicked&&(drag||clothPointer!==undefined))cloth.park()
       cleanup.release()
       clothPointer=undefined
-      drag=undefined;pressed=undefined;chairPressed=false
+      drag=undefined;pressed=undefined;chairPressed=false;roomPressed=null
       if(id!==undefined&&canvas.hasPointerCapture(id))canvas.releasePointerCapture(id)
     }
-    function leave(){headPointer.current={x:0,y:0};invalidate();cancelAnimationFrame(hoverFrame);hoverFrame=0;lastHover=undefined;hover(null)}
+    function leave(){canvas.style.cursor='';headPointer.current={x:0,y:0};invalidate();cancelAnimationFrame(hoverFrame);hoverFrame=0;lastHover=undefined;hover(null)}
     function press(e:PointerEvent){
       if(clothPointer===e.pointerId){
         clothPointer=undefined
@@ -343,7 +374,9 @@ function Model({screen,roomView,state,mood,brightness,roomLightOn,lampOn,rightCu
       if(!e.isPrimary||e.button!==0)return
       if(drag?.pointer===e.pointerId)move(e)
       else if(pressed===e.pointerId){
-        if(latest.current.state.phase==='seat_ready'){
+        if(roomView&&!balconyView&&latest.current.state.phase==='explore'){
+          if(roomPressed&&roomPick(e)===roomPressed)roomToggle(roomPressed)
+        }else if(latest.current.state.phase==='seat_ready'){
           if(chairPressed&&onChair(e))sit()
         }else if(shelfInteractive){
           const hit=shelfHit(e)
@@ -371,6 +404,8 @@ function Model({screen,roomView,state,mood,brightness,roomLightOn,lampOn,rightCu
       cancelAnimationFrame(hoverFrame)
       cleanup.dispose()
       clothControl.current=null
+      roomControl.current=null
+      canvas.style.cursor=''
       setClothPicked(false)
       cloth.hang()
       canvas.removeEventListener('pointerdown',down)
@@ -383,7 +418,7 @@ function Model({screen,roomView,state,mood,brightness,roomLightOn,lampOn,rightCu
       window.removeEventListener('blur',cancel)
       window.removeEventListener('keydown',key)
     }
-  },[gl,scene,camera,desk,hover,screen.mode,shelfInteractive,onVolumeSave,send,sit,state.phase,roomView,size.width,size.height,invalidate,reduced,clothControl,setClothPicked])
+  },[gl,scene,camera,desk,hover,screen.mode,shelfInteractive,onVolumeSave,send,sit,state.phase,roomView,balconyView,size.width,size.height,invalidate,reduced,clothControl,setClothPicked,roomActions,roomControl,setRoomSettings])
   useEffect(()=>()=>{outdoors.dispose();lights.dispose();desk.dispose()},[desk,lights,outdoors])
   const inspection=screen.story??(screen.utility==='water_bottle'?'water_bottle':null)
   return <>
@@ -395,14 +430,21 @@ function Model({screen,roomView,state,mood,brightness,roomLightOn,lampOn,rightCu
 export default function Stage(props:Props){
   const clothControl=useRef<(()=>void)|null>(null)
   const [clothPicked,setClothPicked]=useState(false)
+  const roomControl=useRef<((id:RoomAction)=>void)|null>(null)
+  const [roomSettings,setRoomSettings]=useState<RoomSettings>(roomDefaults)
   const maxDpr=typeof window!=='undefined'&&window.innerWidth<768?1.25:1.5
   return <><Canvas frameloop="demand" dpr={[1,maxDpr]} shadows={{type:PCFShadowMap}}
     camera={{near:.025,far:10}} flat
     gl={{antialias:true,alpha:true,toneMapping:NoToneMapping,outputColorSpace:SRGBColorSpace}}
     fallback={<span>WebGL unavailable</span>}>
     <color attach="background" args={['#171526']}/>
-    <Model {...props} clothControl={clothControl} setClothPicked={setClothPicked}/>
-  </Canvas>{props.state.phase==='cleaning'&&<button type="button" className="cloth-key"
+    <Model {...props} clothControl={clothControl} setClothPicked={setClothPicked} roomControl={roomControl} setRoomSettings={setRoomSettings}/>
+  </Canvas>{props.roomView&&!props.balconyView&&props.state.phase==='explore'&&<div className="room-actions" role="group" aria-label="Room controls">
+    <button type="button" aria-pressed={roomSettings.fridge} onClick={()=>roomControl.current?.('fridge')}>{roomSettings.fridge?'Close fridge':'Open fridge'}</button>
+    <button type="button" aria-pressed={roomSettings.pillow} onClick={()=>roomControl.current?.('pillow')}>Move cushion</button>
+    <button type="button" aria-pressed={roomSettings.tv} onClick={()=>roomControl.current?.('tv')}>{roomSettings.tv?'TV off':'TV on'}</button>
+    <button type="button" aria-pressed={roomSettings.ac} onClick={()=>roomControl.current?.('ac')}>{roomSettings.ac?'AC off':'AC on'}</button>
+  </div>}{props.state.phase==='cleaning'&&<button type="button" className="cloth-key"
     aria-pressed={clothPicked} onClick={()=>clothControl.current?.()}>
     {clothPicked?'Return microfiber cloth':'Pick up microfiber cloth'}
   </button>}</>

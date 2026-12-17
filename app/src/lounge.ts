@@ -46,7 +46,7 @@ export function addLounge(k:Kit,room:T.Group){
     cord(sofa,[[x-.28,.328,.238],[x-.247,.332,.298],[x-.114,.334,.304],[x+.114,.334,.304],[x+.247,.332,.298],[x+.28,.328,.238]],.0026,'#73685e')
     cushion(sofa,[x,.512,-.184],[.594,.333,.154],.073,linen,x<0?-.015:.024,-.11)
   }
-  cushion(sofa,[-.50,.47,.15],[.24,.243,.09],.042,terra,-.34,-.25)
+  cushion(sofa,[-.50,.47,.15],[.24,.243,.09],.042,terra,-.34,-.25).name='room_sofa_accent_cushion'
 
   function sack(name:string,at:Vec,tall:number,wide:number,deep:number,slant:number,material:T.Material,seamColor:string){
     const bag=group(room,name,at);k.contact(bag,0,0,wide*2.14,deep*2.15)

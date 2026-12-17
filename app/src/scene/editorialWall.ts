@@ -112,7 +112,7 @@ export function addEditorialWall(wall:T.Group){
   // The side wall inner surface is x=-3.415; art ends before the media area z=1.2.
   const placements:[number,number,number,number,number][]=[
     [-2.94,.63,.013,.30,-.008],[-2.56,.71,.013,.36,.012],
-    [-2.10,.65,.013,.35,-.009],[-1.74,.54,.013,.25,.010],
+    [-2.10,.65,.013,.35,-.009],[-1.50,1.215,.013,.25,.010],
     [-3.404,.65,.78,.37,Math.PI/2],[-3.404,.57,1.17,.31,Math.PI/2],
   ]
   const art:T.BufferGeometry[]=[],frames:T.BufferGeometry[]=[]

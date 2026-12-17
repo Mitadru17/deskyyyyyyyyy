@@ -8,10 +8,12 @@ import { addLounge } from './lounge'
 import { addMinibar } from './scene/minibar'
 import { addMediaSetup } from './scene/mediaSetup'
 import { addEditorialWall } from './scene/editorialWall'
+import { addBedroom } from './bedroom'
 import { addWasteBin } from './litter'
 import { addDrape } from './scene/curtain'
 import { addPlant } from './scene/plants'
 import { addWindowDaylight } from './scene/windowDaylight'
+import { addWalkoutBalcony } from './scene/walkoutBalcony'
 
 function room(k:Kit) {
   const {root,box,haze,cord,object,graphic,cyl}=k
@@ -23,8 +25,8 @@ function room(k:Kit) {
   box(wall,[2.82,.42,-.024],[1.72,3,.048],wallMat) // far right x >= 1.96
   box(wall,[1.72,-.36,-.024],[.48,1.04,.048],wallMat) // below window y < 0.16
   box(wall,[1.72,1.45,-.024],[.48,.94,.048],wallMat) // above window y > 0.98
-  box(wall,[-2.35,.42,-.024],[2.24,3,.048],wallMat) // far left beyond balcony slice
-  box(wall,[-1.06,1.40,-.024],[.48,1.04,.048],wallMat) // lintel above left balcony reveal y > 0.88
+  box(wall,[-2.685,.42,-.024],[1.57,3,.048],wallMat) // left of the walk-out portal
+  box(wall,[-1.38,1.45,-.024],[1.04,.94,.048],wallMat) // full-width walk-out lintel
 
   // A continuous interior floor; no floating slab edge within the usable camera range.
   const floorMap=paint(512,512,c=>{
@@ -71,112 +73,14 @@ function room(k:Kit) {
   const gamingChair=addGamingChair(k,env)
   addEditorialWall(wall)
   addLounge(k,env)
+  addBedroom(k,env)
   addMinibar(k,env)
   addMediaSetup(k,env)
 
   const wash=haze(wall,[.07,.38,.002],1.81,1.5,'#273cff',.77)
   haze(wall,[.85,.33,.003],1.2,1.43,'#ff885a',.32)
 
-  // Left Balcony glimpse (x = -1.18 .. -0.86 behind left_curtain; non-interactive props)
-  const balc=group(wall,'balcony_exterior',[-1.02,.45,-.24])
-  balc.userData.decoration=true
-  // Rake the exterior returns in plan so the seated view follows the opening,
-  // not the inside face of a straight, deep jamb. Keep the doorway edge fixed.
-  const balconyRake=.68
-  balc.matrixAutoUpdate=false
-  balc.matrix.set(
-    1,0,balconyRake,balc.position.x-balconyRake*.24,
-    0,1,0,balc.position.y,
-    0,0,1,balc.position.z,
-    0,0,0,1,
-  )
-  const balcSky=graphic(balc,[0,.15,-.67],1.42,1.6,paint(256,384,c=>{
-    const g=c.createLinearGradient(0,0,0,384)
-    g.addColorStop(0,'#24355e');g.addColorStop(.65,'#475a82');g.addColorStop(1,'#847892')
-    c.fillStyle=g;c.fillRect(0,0,256,384)
-    c.fillStyle='#1d2438';c.fillRect(10,210,70,174);c.fillRect(110,235,62,149);c.fillRect(185,195,60,189)
-    c.fillStyle='#ffe29c';for(let i=0;i<14;i++)c.fillRect(24+(i*37)%200,230+(i*29)%110,7,10)
-  }))
-  balcSky.userData.roomExtent=true
-  const balMetal=new T.MeshStandardMaterial({ color:'#45474b', roughness:.60, metalness:.28 })
-  const stucco=new T.MeshStandardMaterial({ color:'#b3a99b', roughness:.89 })
-  const stone=new T.MeshStandardMaterial({ color:'#635a50', roughness:.82 })
-  const teak=new T.MeshStandardMaterial({ color:'#866247', roughness:.67 })
-  const ashGlaze=new T.MeshStandardMaterial({ color:'#777886', roughness:.31, metalness:.12 })
-  // House of Voids-inspired deep verandah: masonry reveal, shaded soffit, stone slab.
-  const ext=(x:number,y:number,z:number,w:number,h:number,d:number,mat:T.Material,r=0)=>{
-    const mesh=box(balc,[x,y,z],[w,h,d],mat,r);mesh.userData.roomExtent=true;return mesh
-  }
-  ext(-.177,.018,-.115,.058,.79,.70,stucco,.003)
-  ext(.169,.018,.13,.043,.79,.22,stucco,.003)
-  ext(-.014,.449,-.10,.396,.058,.69,stucco,.003)
-  ext(-.026,.413,-.13,.34,.013,.61,teak)
-  for(let n=0;n<8;n++)ext(-.178+n*.043,.406,-.13,.0014,.002,.61,stone)
-  ext(-.012,-.322,.168,.335,.026,.135,stone,.002)
-  ext(-.019,-.350,-.09,.413,.056,.65,stucco,.003)
-  ext(-.019,-.310,-.09,.384,.022,.62,stone,.002)
-  for(let n=0;n<4;n++)ext(-.019,-.298,.14-n*.147,.381,.001,.002,teak)
-  ext(-.019,-.297,-.415,.40,.017,.021,stone,.002)
-  // Railing at the far edge, with a low rendered upstand so it reads as a real balcony.
-  const railZ=-.389
-  ext(-.011,-.260,railZ,.392,.086,.046,stucco,.004)
-  ext(-.011,-.212,railZ,.396,.013,.055,stone,.002)
-  ext(-.011,.045,railZ,.392,.017,.023,balMetal,.002)
-  for(const x of [-.188,-.144,-.10,-.056,-.012,.032,.076,.12,.164]){
-    const thick=Math.abs(x+.012)>.172?.010:.0055
-    ext(x,-.084,railZ,thick,.250,thick,balMetal)
-  }
-  // Slim side louvres at the far end preserve a framed view rather than enclosing it.
-  for(let i=0;i<4;i++){
-    ext(.165,.114,-.30+i*.041,.015,.31,.020,teak,.002)
-  }
-  // Non-interactive pedestal table, ceramic ashtray and closed pack.
-  cyl(balc,[.065,-.173,-.102],.079,.014,'#5f4640',32).userData.roomExtent=true
-  cyl(balc,[.065,-.236,-.102],.009,.125,'#414958',16).userData.roomExtent=true
-  cyl(balc,[.065,-.295,-.102],.055,.010,'#414958',24)
-  cyl(balc,[.035,-.161,-.082],.018,.006,'#777886',24).userData.roomExtent=true
-  const rim=new T.Mesh(new T.TorusGeometry(.015,.0024,8,28),ashGlaze)
-  rim.rotation.x=-Math.PI/2;rim.position.set(.035,-.157,-.082)
-  rim.userData.decoration=true;balc.add(rim)
-  const pack=box(balc,[.100,-.162,-.098],[.026,.008,.017],'#cbc4b6',.001)
-  pack.rotation.y=-.21;pack.userData.roomExtent=true
-  box(balc,[.103,-.1575,-.097],[.009,.001,.015],'#815151',.0002).rotation.y=-.21
-
-  // This legacy target ID is kept for stored settings and keyboard shortcuts.
-  const leftCurtain=object('left_curtain',wall,[-.98,.47,.044],[0,.02,.030])
-  leftCurtain.name='obj_left_curtain'
-  const leftPanels=group(leftCurtain,'balcony_sliding_door',[-.04,0,0])
-  leftPanels.userData.excludeFit=true
-  const doorOak=new T.MeshStandardMaterial({
-    color:'#7f5743',roughness:.77,metalness:0,
-    map:paint(96,256,ctx=>{
-      ctx.fillStyle='#e2cabc';ctx.fillRect(0,0,96,256)
-      for(let i=0;i<83;i++){
-        const x=(i*37)%96
-        ctx.strokeStyle=i%5?'rgba(69,37,25,.08)':'rgba(56,32,22,.21)'
-        ctx.lineWidth=i%4===0?1.4:.55
-        ctx.beginPath();ctx.moveTo(x,0)
-        ctx.bezierCurveTo(x+Math.sin(i)*3,83,x+Math.cos(i)*4,174,x,256);ctx.stroke()
-      }
-    }),
-  })
-  const darkDoor='#432c24', rail='#34363a'
-  box(leftPanels,[0,0,0],[.374,.814,.026],doorOak,.003).name='solid opaque timber door'
-  for(const x of [-.166,.166])box(leftPanels,[x,0,.014],[.036,.804,.008],darkDoor,.002)
-  for(const y of [-.383,.382])box(leftPanels,[0,y,.014],[.333,.036,.008],darkDoor,.002)
-  for(const y of [-.266,.009,.283])box(leftPanels,[0,y,.014],[.293,.004,.003],darkDoor)
-  box(leftPanels,[.117,-.015,.019],[.027,.098,.008],darkDoor,.003)
-  box(leftPanels,[.120,-.015,.025],[.012,.083,.012],rail,.003).name='recessed door pull'
-  box(leftCurtain,[-.225,.426,-.003],[.80,.016,.028],rail,.002).name='fixed sliding door rail'
-  const bottomGuide=box(leftCurtain,[-.205,-.413,-.005],[.72,.008,.016],rail,.001)
-  bottomGuide.userData.excludeFit=true
-  for(const x of [-.58,-.25,.14])box(leftCurtain,[x,.425,.013],[.019,.022,.008],rail,.002)
-  for(const x of [-.113,.113])box(leftPanels,[x,.411,0],[.017,.023,.011],rail,.002)
-  function shapeLeft(open:number){
-    leftPanels.position.x=T.MathUtils.lerp(-.04,-.435,open)
-    leftPanels.scale.x=1
-  }
-  shapeLeft(0)
+  const {balc,balcSky,leftPanels,shapeLeft}=addWalkoutBalcony(k,wall)
 
   // Right window & exterior Bengaluru vista (x = 1.48 .. 1.96, y = 0.06 .. 0.88)
   const win=group(wall,'right_window',[1.72,.57,0])

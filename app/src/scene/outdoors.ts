@@ -19,9 +19,9 @@ function skyPalette(phase: DayPhase, cond: WeatherCondition) {
   }
   if (phase === 'day') {
     return {
-      top: overcast ? '#5b6778' : '#2f72c4',
-      mid: overcast ? '#7d8897' : '#65a9e6',
-      bot: overcast ? '#a8b1bc' : '#b7dcfa',
+      top: overcast ? '#5b6778' : '#4974a2',
+      mid: overcast ? '#7d8897' : '#7fa8c6',
+      bot: overcast ? '#abb5be' : '#d4e0df',
       city: overcast ? '#424b59' : '#3d4c63',
       tree: overcast ? '#2b523d' : '#266942',
       litWin: '#d6ecff',
@@ -99,90 +99,160 @@ function drawBalconyCanvas(canvas: HTMLCanvasElement, snap: WeatherSnapshot) {
   }
 }
 
-// Local to each existing aperture. These are actual depth layers, not a picture
-// of buildings on the sky plane, and do not participate in camera fitting or picking.
+// Original neighbourhood studies, not replicas or photo backdrops. Form cues: WRI
+// Bengaluru Climate Action Plan p.152 (terraces), TERI Jayanagar street study
+// p.39 (canopy and streets), MAP Architects' Strata Koramangala (deep balconies).
 function createVista(parent: T.Group, balcony: boolean) {
   const root = new T.Group()
-  root.userData.decoration = true
-  if (balcony) { root.position.set(0,0,-.456); root.scale.x=1.36 }
   root.name = balcony ? 'balcony_depth_layers' : 'window_residential_depth_layers'
+  root.userData.decoration = true
+  root.userData.excludeFit = true
   parent.add(root)
-  const walls = new T.MeshBasicMaterial()
-  const sides = new T.MeshBasicMaterial()
-  const glass = new T.MeshBasicMaterial()
-  const leaves = new T.MeshBasicMaterial()
+  const names = ['plaster_streets_and_facades', 'tree_canopies', 'roof_tanks_and_trunks', 'lit_residential_windows']
   const box = new T.BoxGeometry()
-  const sphere = new T.IcosahedronGeometry(1, 2)
-  const groups = new Map<T.Material, { geometry: T.BufferGeometry; objects: T.Object3D[]; tints: string[] }>()
-  function add(material: T.Material, x: number, y: number, z: number, w: number, h: number, d: number, leaf = false, tint = '#ffffff') {
-    const o = new T.Object3D()
-    o.position.set(x, y, z)
-    o.scale.set(w, h, d)
-    o.rotation.z = leaf ? Math.sin(x * 42) * .35 : 0
-    o.updateMatrix()
-    if (!groups.has(material)) groups.set(material, { geometry: leaf ? sphere : box, objects: [], tints: [] })
-    const batch = groups.get(material)!
-    batch.objects.push(o)
-    batch.tints.push(tint)
-  }
-  // Residential terraces: cream/rendered concrete, pastel infill, deep sunshades,
-  // narrow balcony bays and rooftop tanks. Both views are Bengaluru-inspired, not maps.
-  const buildings = balcony
-    ? [[-.28,.29,.13],[-.12,.23,.12],[.025,.34,.16],[.20,.29,.13],[.34,.19,.11]]
-    : [[-.31,.26,.12],[-.185,.34,.14],[-.025,.23,.12],[.12,.32,.15],[.28,.27,.13]]
-  const facadeTints=['#efcead','#e1d2b8','#e9bab1','#bad4cd','#d9d4c2']
-  for (const [i, [x, h, w]] of buildings.entries()) {
-    const y = -.27 - (i%3)*.021, z = i % 2 ? -.141 : -.162
-    add(sides,x,y+h/2,z,w,h,.038)
-    add(walls,x-.004,y+h/2,z+.019,w-.006,h,.005,false,facadeTints[i])
-    add(walls,x,y+h+.008,z+.005,w+.008,.015,.046,false,'#c7bdb0')
-    add(sides,x,y+h-.005,z+.027,w,.006,.014)
-    if (i===1 || i===3) {
-      add(walls,x-w*.23,y+h+.026,z+.001,.033,.035,.026,false,'#bfaa9b')
-      add(sides,x+w*.20,y+h+.018,z+.003,.026,.023,.022,false,'#9c998e')
+  const crown = new T.SphereGeometry(1, 8, 5)
+  const tube = new T.CylinderGeometry(.43, .5, 1, 8)
+  // Bake the subtle sky-facing bounce and shady soffits into the geometry so
+  // these exterior surfaces don't need to borrow the desk's lights or shadows.
+  for (const [g, axis] of [[box, .1], [crown, .29], [tube, .12]] as const) {
+    const n = g.getAttribute('normal'), p = g.getAttribute('position')
+    const shaded = new Float32Array(n.count * 3)
+    for (let i=0; i<n.count; i++) {
+      const grain = g === crown ? .13*Math.sin(12*p.getX(i) + 9*p.getZ(i)) : 0
+      const light = .95 + axis*n.getY(i) - .10*n.getX(i) + .04*n.getZ(i) + grain
+      shaded.fill(light, 3*i, 3*i+3)
     }
-    // Counter-sunk stair window and a shaded balcony stack break the grid.
-    const stair=x+(i%2?.31:-.32)*w
-    add(sides,stair,y+h/2,z+.024,.014,h-.035,.004,false,'#ababa0')
-    for (let floor=0;floor<Math.floor((h-.025)/.049);floor++) {
-      const py=y+h-.035-floor*.049, bay=x+(i%2?-.11:.10)*w
-      add(sides,bay,py,z+.024,w*.53,.032,.003)
-      add(glass,bay-.009,py,z+.027,.012,.025,.002,false,(i+floor)%3===0?'#fff4d8':'#8a98a1')
-      add(glass,bay+.009,py,z+.027,.012,.025,.002,false,'#b9c4c4')
-      add(walls,bay,py+.019,z+.033,w*.62,.005,.019,false,'#d0c7bb')
-      add(walls,bay,py-.017,z+.038,w*.57,.006,.022,false,'#d5c4b9')
-      add(sides,bay,py-.008,z+.048,w*.51,.009,.002,false,'#aaa49d')
+    g.setAttribute('color',new T.BufferAttribute(shaded,3))
+  }
+  const materials = names.map(()=>new T.MeshBasicMaterial({vertexColors:true,toneMapped:false}))
+  const geos = [box,crown,tube,box]
+  const instances:{matrix:T.Matrix4;color:T.Color}[][] = names.map(()=>[])
+  const dummy=new T.Object3D()
+  let seed = balcony ? 29381 : 48231
+  const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+  const add=(k:number,c:string,x:number,y:number,z:number,w:number,h:number,d:number,yaw=0,roll=0)=>{
+    dummy.position.set(x,y,z);dummy.scale.set(w,h,d);dummy.rotation.set(0,yaw,roll)
+    dummy.updateMatrix();instances[k].push({matrix:dummy.matrix.clone(),color:new T.Color(c)})
+  }
+  const ground=balcony ? -1.25 : -.97
+  // Composed by sightline: right shows nearby terraces and a court, left looks
+  // along an avenue at a more distant cluster. The gap in the left row is deliberate.
+  const houses: [number,number,number,number,number,string,string][] = balcony ? [
+    [-.91,-.609,.24, .106,3,'#dacebe','#b57867'],[-.66,-.592,.23,.128,4,'#d5c6a5','#9a9f82'],
+    [-.39,-.618,.31,.202,5,'#cfb0a4','#b67f74'],[-.06,-.608,.22,.129,3,'#e6dcd1','#969b84'],
+    [ .21,-.615,.25,.263,6,'#ddd0bc','#92867f'],[.46,-.616,.23,.190,5,'#b9babe','#858f8d'],
+    [ .70,-.612,.21,.117,4,'#d0c3a5','#ab8979'],[.95,-.597,.26,.149,4,'#c4c4a7','#9f9982'],
+    [-.59,-.547,.32,-.005,4,'#eee0c9','#976c57'],[-.27,-.540,.21,-.135,3,'#dfbaaa','#ab6f61'],
+    [ .38,-.546,.33,-.026,4,'#d9dbbf','#798a7d'],[.73,-.542,.28,-.094,3,'#d4cec4','#a78d6b'],
+  ] : [
+    [-.02,-.408,.20,.098,4,'#d2bcaa','#8f776d'],[.22,-.438,.25,.228,5,'#dac9c6','#aa817b'],
+    [ .47,-.439,.22,.114,4,'#e0d5bc','#b99a7e'],[.70,-.429,.24,.170,4,'#c4c1b9','#828780'],
+    [ .94,-.437,.21,.111,4,'#c6c6ba','#879387'],[1.17,-.431,.22,.149,4,'#dbd3c2','#9a8a75'],
+    [-.05,-.326,.16,-.165,2,'#d5beaa','#b0805e'],[.13,-.309,.21,-.018,3,'#efe1c7','#a98168'],
+    [ .39,-.343,.24,-.107,3,'#c1ccb8','#8d9d88'],[.68,-.332,.28,.006,4,'#dcc8b6','#b68576'],
+    [ .99,-.324,.26,-.068,3,'#e6d7bc','#849184'],
+  ]
+  for(const [i,[x,z,w,roof,floors,plaster,accent]] of houses.entries()){
+    const close=i>=6, d=close?.049:.034, front=z+d/2
+    const wall='#968674', slab=close?'#e4d9c5':'#c9c0b4'
+    // Different lots step down to the avenue instead of exposed, blank towers.
+    const base=balcony?(close?-.77:-.61)+(i%3)*.020:-.65+(i%3)*.015
+    const step=(roof-base-.028)/floors
+    add(0,plaster,x,(roof+base)/2,z,w,roof-base,d)
+    add(0,accent,x+w*.35,(roof+base)/2,front+.001,w*.23,roof-base,.003)
+    add(0,wall,x,roof-.008,z,w+.008,.015,d+.010)
+    // Capped perimeter parapets with real tops; packed back from the balconies.
+    for(const zz of [z-d/2,front]) {
+      add(0,plaster,x,roof+.010,zz,w+.006,.024,.004)
+      add(0,slab,x,roof+.024,zz,w+.009,.004,.006)
+    }
+    for(const sign of [-1,1]) add(0,plaster,x+sign*w/2,roof+.010,z,.005,.024,d)
+    const hx=x+w*(i%2?.21:-.26)
+    add(0,accent,hx,roof+.029,z-.009,w*.20,.057,.022)
+    add(0,slab,hx,roof+.060,z-.009,w*.22,.007,.025)
+    for(let t=0;t<(close?2:1);t++){
+      const tx=x-w*.17+t*.024, ty=roof+.034+(i%3===1?.016:0)
+      add(2,i%4===0?'#a68b45':'#44474a',tx,ty,z-.012,.022,.032,.020)
+      add(2,i%4===0?'#d4b661':'#626569',tx,ty+.016,z-.012,.025,.005,.023)
+    }
+    for(let floor=0; floor<floors; floor++){
+      const y=roof-step*(floor+.62), bay=x-w*.12, bw=w*(i%3===0?.62:.49)
+      const glazing=rand()<.35?'#777e82':'#4b5255'
+      add(0,'#73665c',bay,y,front+.003,bw,step*.58,.006)
+      for(const s of [-1,1]){
+        add(0,'#c3b5a3',bay+s*bw*.235,y,front+.007,bw*.40,step*.46,.003)
+        add(rand()<.24?3:0,rand()<.36?'#bdb098':glazing,bay+s*bw*.235,y,front+.009,bw*.34,step*.39,.003)
+      }
+      add(0,slab,bay,y+step*.34,front+.013,bw+.012,.009,.027)
+      add(0,slab,bay,y-step*.31,front+.014,bw+.018,.010,.030)
+      add(0,i%3===0?plaster:'#83766b',bay,y-step*.19,front+.028,bw+.007,i%3===0?.015:.005,.003)
+      if(close && i%3!==0){
+        for (const s of [-.38,0,.38]) add(0,'#71665c',bay+bw*s,y-step*.235,front+.028,.003,.015,.003)
+        if(rand()>.55) add(0,'#657454',bay+bw*.32,y-step*.185,front+.020,.018,.012,.012)
+      }
+      if(i%3!==1) add(0,'#667373',x+w*.35,y,front+.005,w*.082,.030,.004)
+    }
+    add(0,'#8b8172',x,base+.010,front+.005,w+.006,.019,.017)
+    // Terraced ground floors, recessed garage/gate and narrow masonry columns.
+    const podium=close?ground:base-.21
+    add(0,close?'#baae9e':'#a39b8d',x,(base+podium)/2,z-.005,w+.006,base-podium,d-.002)
+    const bayH=balcony?(close?.139:.088):.064
+    const bayY=base-bayH*.62
+    add(0,'#686462',x-w*.095,bayY,front-.002,w*.61,bayH,.009)
+    add(0,'#c3b9a9',x-w*.095,bayY+bayH*.55,front+.007,w*.69,.009,.025)
+    for(const r of [-.20,0,.20])add(0,'#9e9184',x+w*(r-.095),bayY,front+.004,.004,bayH,.003)
+    add(0,'#615d50',x+w*.35,bayY,front-.001,w*.145,bayH,.004)
+  }
+
+  const trees: [number,number,number,number,string[]][] = balcony ? [
+    [-.90,-.497,-.22,.18,['#536741','#728048','#899452']],[-.58,-.505,-.20,.20,['#3c5945','#57795a','#748b61']],
+    [-.27,-.495,-.295,.15,['#53664a','#6f8254','#828753']],[.19,-.506,-.31,.15,['#385e4a','#5c7960','#849961']],
+    [.54,-.498,-.25,.19,['#4a6137','#71814a','#9b995a']],[.91,-.507,-.21,.22,['#476348','#638166','#7d946d']],
+    [-.10,-.571,-.04,.12,['#77877a','#829484','#97a48d']],[.77,-.572,.02,.10,['#728176','#85947e','#96a28b']],
+  ] : [
+    [-.01,-.227,-.18,.17,['#3d5944','#5d7654','#7e8b59']],[.27,-.218,-.31,.13,['#456248','#678451','#8c9257']],
+    [.52,-.214,-.16,.16,['#355841','#537353','#759260']],[.83,-.247,-.29,.15,['#445c38','#667a47','#869154']],
+    [1.07,-.231,-.14,.17,['#476347','#6b8661','#8d9d6b']],[.35,-.370,-.028,.12,['#78887b','#889789','#a3ab93']],
+  ]
+  for(const [x,z,y,r,col] of trees){
+    add(2,'#62554b',x,(ground+y)/2,z,.012,y-ground,.011,0,-.035)
+    const spokes=6
+    for(let n=0;n<spokes;n++){
+      const a=n*2.4, dx=Math.cos(a)*r*.64, dy=(rand()-.2)*r*.25
+      add(2,'#75624e',x+dx*.44,y-r*.23,z,.009,r*.58,.009,0,-dx*7)
+      for(let j=0;j<3;j++){
+        const rr=r*(.30+rand()*.17)
+        const zz=z+Math.sin(a)*.013+(rand()-.5)*.010
+        add(1,col[(j+n)%3],x+dx+(rand()-.5)*r*.31,y+dy+(j-1)*r*.22,zz,rr*1.2,rr*(.48+rand()*.19),rr*.19,a,rand()-.5)
+      }
     }
   }
-  for (const [i,x] of (balcony ? [-.31,.08,.29] : [-.29,-.12,.15,.33]).entries()) {
-    const y = -.30 + Math.sin(i*2.3)*.028, z = -.075 - i*.007
-    add(sides,x,y-.055,z,.012,.15,.013)
-    for (let n=0;n<8;n++) {
-      const a=n*2.399
-      const r=.035+(n%4)*.009
-      add(leaves,x+Math.cos(a)*.048,y+Math.sin(a)*.024+(n%3)*.014,z+Math.sin(n*1.7)*.016,r*1.16,r*.70,r*.56,true,['#b3b686','#8caa8d','#bbc59b'][n%3])
-    }
+  // Asphalt and a narrow kerb hint at the side lane, without drawing fake
+  // traffic at eye level. Balcony street is revealed only on downward sightlines.
+  const roadZ=balcony?-.514:-.323
+  add(0,'#68656b',.09,ground,roadZ,2.18,.009,.185)
+  for(const sz of [-1,1]){
+    add(0,'#b8a99a',.09,ground+.011,roadZ+sz*.096,2.18,.018,.014)
+    for(let j=0;j<7;j++) add(0,'#a09b93',-1.02+j*.33,ground+.039,roadZ+sz*.105,.25,.040,.007)
   }
-  const instanceTint = new T.Color()
-  for (const [mat,{geometry,objects,tints}] of groups) {
-    const mesh = new T.InstancedMesh(geometry,mat,objects.length)
-    mesh.userData.decoration = true
-    objects.forEach((o,i)=>{mesh.setMatrixAt(i,o.matrix);mesh.setColorAt(i,instanceTint.set(tints[i]))})
-    mesh.computeBoundingSphere()
-    root.add(mesh)
+  for (const [i,list] of instances.entries()){
+    const mesh=new T.InstancedMesh(geos[i],materials[i],list.length)
+    mesh.name=names[i]; mesh.userData.decoration=true
+    list.forEach(({matrix,color},j)=>{mesh.setMatrixAt(j,matrix);mesh.setColorAt(j,color)})
+    mesh.computeBoundingSphere();root.add(mesh)
   }
-  const target = [new T.Color(),new T.Color(),new T.Color(),new T.Color()]
-  const materials = [walls,sides,glass,leaves]
+  const target=materials.map(()=>new T.Color()), light=new T.Color()
   return {
     setPalette(p: ReturnType<typeof skyPalette>, phase: DayPhase, immediate: boolean) {
-      target[0].set(p.city).lerp(new T.Color(p.bot),phase==='day'?.68:.21)
-      target[1].set(p.city).lerp(new T.Color(p.bot),phase==='day'?.27:.06)
-      target[2].set(p.city).lerp(new T.Color(p.litWin),p.litAlpha*.59)
-      target[3].set(p.tree).lerp(new T.Color(p.bot),phase==='day'?.14:.03)
-      if (immediate) materials.forEach((m,i)=>m.color.copy(target[i]))
+      const daylight = phase==='day'
+      target[0].set(p.city).lerp(light.set(p.bot),daylight?.78:.28)
+      target[1].set(p.tree).lerp(light.set(p.bot),daylight?.56:.16)
+      target[2].copy(target[0])
+      target[3].set(p.city).lerp(light.set(p.litWin),daylight?.56:Math.max(.82,p.litAlpha))
+      if(immediate)materials.forEach((m,i)=>m.color.copy(target[i]))
     },
-    tick(dt: number) { materials.forEach((m,i)=>m.color.lerp(target[i],1-Math.exp(-dt*3))) },
-    dispose() { parent.remove(root); box.dispose(); sphere.dispose(); materials.forEach(m=>m.dispose()) },
+    tick(dt:number){materials.forEach((m,i)=>m.color.lerp(target[i],1-Math.exp(-dt*3)))},
+    dispose(){parent.remove(root);box.dispose();crown.dispose();tube.dispose();materials.forEach(m=>m.dispose())},
   }
 }
 
@@ -246,6 +316,9 @@ export function createOutdoors(desk: Desk) {
   const winMat = winSky.material as T.MeshBasicMaterial
   const balcMat = balcSky.material as T.MeshBasicMaterial
 
+  // Preserve the opening but put the backing sky behind the new roof line.
+  winSky.position.set(.40,0,-.50)
+  winSky.scale.set(1.80,1.40,1)
   const winVista = createVista(win, false)
   const balcVista = createVista(balc, true)
   const winRain = createRainField(0.46, 0.78, 42, -0.07)

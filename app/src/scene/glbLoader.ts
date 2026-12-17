@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Desk } from '../scene'
 import type { Id } from '../catalog'
 import { PRODUCTION_MODELS } from '../config/models'
+import { MEDIA_CONTROLLER_MOUNTS } from './mediaSetup'
 
 export interface GlbEmissiveBinding {
   role: 'laptop_keys' | 'keyboard_rgb' | 'bank_led' | 'rgb_pink' | 'rgb_cyan' | 'lamp_shade' | 'speaker_led'
@@ -25,6 +26,33 @@ function tagProxyChildren(target: T.Object3D, visible: boolean) {
     for (const child of node.children) walk(child)
   }
   walk(target)
+}
+
+// One static asset load; the room instances share textures/geometries but
+// their mounts remain independently replaceable. Failed loads retain the proxies.
+export function cloneMediaControllers(root:T.Object3D, deskController:T.Object3D) {
+  const twins:T.Object3D[]=[]
+  for(const name of MEDIA_CONTROLLER_MOUNTS){
+    const mount=root.getObjectByName(name)
+    if(!mount)continue
+    const visual=deskController.clone(true)
+    visual.name=name+'_scan'
+    visual.scale.multiplyScalar(.9)
+    visual.rotation.y += name===MEDIA_CONTROLLER_MOUNTS[0]?-.09:.085
+    const bounds=new T.Box3().setFromObject(visual,true)
+    const centre=bounds.getCenter(new T.Vector3())
+    visual.position.set(-centre.x,-.058-bounds.min.y,-centre.z)
+    visual.traverse(node=>{
+      node.userData.decoration=true
+      node.userData.excludeFit=true
+      node.userData.roomExtent=true
+      if(node instanceof T.Mesh){node.castShadow=false;node.receiveShadow=false}
+    })
+    mount.add(visual)
+    tagProxyChildren(mount,false)
+    twins.push(visual)
+  }
+  return twins
 }
 
 export function loadProductionModels(
@@ -95,6 +123,7 @@ export function loadProductionModels(
         })
         target.add(visual)
         mounted.push(visual)
+        if(entry.id==='controller')mounted.push(...cloneMediaControllers(desk.root,visual))
         tagProxyChildren(target, false)
         onProgress()
       },

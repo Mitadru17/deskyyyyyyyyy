@@ -6,9 +6,21 @@ import {fit,type Projection} from '../view'
 import type {CameraLink,DisplayId,PosterId} from '../state/screen'
 import {SEATING_MS} from '../state/boot'
 import {createSeatParallax} from './seatParallax'
-import {advanceSeating,chairCameraPath,SEAT_DEADLINE_MS} from './chairCamera'
+import {BALCONY_OPENING} from './walkoutBalcony'
+import {advanceSeating,chairCameraPath,SEAT_DEADLINE_MS,wakingCameraPath,WAKE_MS} from './chairCamera'
 
-export type ChairMode='standing'|'seating'|null
+export type ChairMode='prewake'|'waking'|'standing'|'seating'|null
+
+export function setBalconyView(camera:PerspectiveCamera,w:number,h:number){
+  const middle=(BALCONY_OPENING.left+BALCONY_OPENING.right)/2
+  camera.aspect=w/h
+  camera.position.set(middle+.09,.38,.10)
+  camera.lookAt(middle-1.02,-.13,-1.88)
+  camera.clearViewOffset()
+  camera.fov=w/h<1.1?65:52
+  camera.updateProjectionMatrix()
+  camera.updateMatrixWorld()
+}
 
 export function setRoomOverview(camera:PerspectiveCamera,w:number,h:number){
   const portrait=w/h<1.1
@@ -128,7 +140,7 @@ export function cameraPath(camera:PerspectiveCamera,desk:Desk,w:number,h:number,
   }
 }
 
-export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,display,shelves,poster,arrive}:CameraLink,reduced:boolean,cleaning=false,chairMode:ChairMode=null,seatArrived?:()=>void,roomView=false,headPointer?:{current:{x:number,y:number}}){
+export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,display,shelves,poster,arrive}:CameraLink,reduced:boolean,cleaning=false,chairMode:ChairMode=null,seatArrived?:()=>void,roomView=false,headPointer?:{current:{x:number,y:number}},balconyView=false){
   const {camera,size,invalidate}=useThree()
   const targetKey=shelves?'__shelves__':poster?poster:(display??'monitor')
   const path=useRef<ReturnType<typeof cameraPath>|ReturnType<typeof shelvesCameraPath>|ReturnType<typeof posterCameraPath>|null>(null)
@@ -140,11 +152,30 @@ export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,dis
   const headTiming=useRef({last:0,projected:0,x:0,y:0,pending:false})
   const headProject=useRef(new Vector3())
   const intro=useRef<{mode:'standing'|'seating',elapsed:number,last:number,began:number,done:boolean,path:ReturnType<typeof chairCameraPath>,finish:()=>void}|null>(null)
+  const wake=useRef<{began:number,started:boolean,active:boolean,path:ReturnType<typeof wakingCameraPath>}|null>(null)
 
   useLayoutEffect(()=>{
     if(!(camera instanceof PerspectiveCamera)||!size.width||!size.height)return
     head.current?.restore(camera)
     head.current=null
+    const rear=desk.root.getObjectByName('interior rear wall')
+    const ceilingCap=desk.root.getObjectByName('room overview ceiling cap')
+    if(rear)rear.visible=!roomView
+    if(ceilingCap)ceilingCap.visible=roomView
+    if(chairMode==='prewake'||chairMode==='waking'){
+      const current=wakingCameraPath(camera,desk,size.width,size.height)
+      const now=performance.now()
+      const started=chairMode==='waking'
+      const began=started&&wake.current?.started?wake.current.began:now
+      const playback={began,started,active:started&&!reduced,path:current}
+      wake.current=playback
+      intro.current=null;path.current=null;tour.current=null;toured.current=false
+      current.apply(reduced?1:playback.active?Math.min(1,(now-began)/WAKE_MS):0)
+      invalidate()
+      const frame=requestAnimationFrame(()=>project(current.points))
+      return ()=>cancelAnimationFrame(frame)
+    }
+    wake.current=null
     if(chairMode){
       const current=chairCameraPath(camera,desk,size.width,size.height)
       const now=performance.now()
@@ -170,9 +201,10 @@ export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,dis
       return ()=>{cancelAnimationFrame(frame);window.clearTimeout(deadline)}
     }
     intro.current=null
-    if(roomView){
+    if(roomView||balconyView){
       const from=camera.clone(),to=camera.clone()
-      setRoomOverview(to,size.width,size.height)
+      if(balconyView)setBalconyView(to,size.width,size.height)
+      else setRoomOverview(to,size.width,size.height)
       tour.current={from,to,start:performance.now()}
       toured.current=true
       desk.roomNodes.gamingChair.visible=true
@@ -194,11 +226,17 @@ export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,dis
         :cameraPath(camera,desk,size.width,size.height,display??'monitor',cleaning)
     path.current=current
     current.apply(travel.current.progress)
-    if(fromRoom)tour.current={from:fromRoom,to:camera.clone(),start:performance.now()}
+    if(fromRoom){
+      if(fromRoom.position.z>4.57){
+        if(rear)rear.visible=false
+        if(ceilingCap)ceilingCap.visible=true
+      }
+      tour.current={from:fromRoom,to:camera.clone(),start:performance.now()}
+    }
     invalidate()
     let frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(()=>project(current.points))})
     return ()=>cancelAnimationFrame(frame)
-  },[camera,desk,project,size.width,size.height,targetKey,shelves,poster,display,invalidate,cleaning,chairMode,reduced,seatArrived,roomView])
+  },[camera,desk,project,size.width,size.height,targetKey,shelves,poster,display,invalidate,cleaning,chairMode,reduced,seatArrived,roomView,balconyView])
 
   useLayoutEffect(()=>{
     const current=path.current
@@ -216,6 +254,16 @@ export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,dis
   },[mode,targetKey,shelves,arrive,size.width,size.height,reduced,invalidate])
 
   useFrame(()=>{
+    const waking=wake.current
+    if(waking){
+      if(waking.active){
+        const progress=Math.min(1,(performance.now()-waking.began)/WAKE_MS)
+        waking.path.apply(progress)
+        if(progress<1)invalidate()
+        else waking.active=false
+      }
+      return
+    }
     const room=tour.current
     if(room&&camera instanceof PerspectiveCamera){
       const t=reduced?1:MathUtils.smootherstep(performance.now()-room.start,0,640)
@@ -225,11 +273,15 @@ export function useScreenCamera(desk:Desk,project:(p:Projection)=>void,{mode,dis
       camera.fov=MathUtils.lerp(room.from.fov,room.to.fov,t)
       camera.setViewOffset(size.width,size.height,MathUtils.lerp(a?.offsetX??0,b?.offsetX??0,t),MathUtils.lerp(a?.offsetY??0,b?.offsetY??0,t),size.width,size.height)
       camera.updateMatrixWorld()
+      const rear=desk.root.getObjectByName('interior rear wall')
+      if(rear)rear.visible=camera.position.z<4.57
+      const ceilingCap=desk.root.getObjectByName('room overview ceiling cap')
+      if(ceilingCap)ceilingCap.visible=camera.position.z>=4.57
       if(t===1)tour.current=null
       else invalidate()
       return
     }
-    if(roomView)return
+    if(roomView||balconyView)return
     const seat=intro.current
     if(seat){
       if(seat.mode==='seating'&&!seat.done){

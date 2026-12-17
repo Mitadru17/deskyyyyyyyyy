@@ -12,12 +12,13 @@ test('chair sits on the real floor, accepts mesh hits and lowers to the existing
   const server=await createServer({configFile:false,cacheDir:'.vite-chair-test',server:{middlewareMode:true,watch:null}})
   try{
     const {createScene}=await server.ssrLoadModule('/src/scene.ts')
-    const {chairCameraPath,chairHit,advanceSeating,SEAT_DEADLINE_MS}=await server.ssrLoadModule('/src/scene/chairCamera.ts')
+    const {chairCameraPath,chairHit,advanceSeating,SEAT_DEADLINE_MS,wakingCameraPath,WAKE_MS}=await server.ssrLoadModule('/src/scene/chairCamera.ts')
     const {fit,pick}=await server.ssrLoadModule('/src/view.ts')
     const {SEATING_MS}=await server.ssrLoadModule('/src/state/boot.ts')
     assert.equal(advanceSeating(0,16),16,'healthy rendering keeps the real frame delta')
     assert.equal(advanceSeating(0,1200),SEATING_MS/4,'a stalled draw cannot skip more than a quarter of the sit')
     assert.equal(SEAT_DEADLINE_MS,SEATING_MS+1250)
+    assert(WAKE_MS<1050,'the rise settles before the 1050ms eyelid finishes')
     assert.equal(advanceSeating(SEATING_MS-12,20),SEATING_MS)
     const desk=createScene(),chair=desk.roomNodes.gamingChair
     const wheels=chair.children.filter(o=>o.name==='five_star_spoke')
@@ -38,10 +39,35 @@ test('chair sits on the real floor, accepts mesh hits and lowers to the existing
       for(const id of ['switch_room','switch_laptop','switch_monitors','trash_01','trash_02','trash_03','dust_laptop','dust_monitor','dust_upper_monitor','left_curtain','right_curtain']){
         const pt=home[id];assert.equal(pick(desk,seat,2*pt.x/w-1,1-2*pt.y/h),id,`${w}x${h} ${id}`)
       }
+      const wake=wakingCameraPath(c,desk,w,h)
+      wake.apply(0)
+      assert(c.position.distanceTo(new Vector3(2.65,-.09,3.50))<1e-8,'wake at pillow height')
+      wake.apply(.50)
+      assert(c.position.y>.18&&c.position.y<.53,'noticeable continuous rise during the first blink')
+      wake.apply(1)
+      const wakeEnd=c.clone()
+      const roofEdge=new Vector3(.08,2.12,-.45).project(c)
+      assert(roofEdge.y>.26&&roofEdge.y<.81,'roof-wall junction frames the upper strip')
+      for(const [id,marker] of [
+        ['desk',new Vector3(0,.38,.041)],['sofa',new Vector3(-2.30,-.25,.04)],
+        ['balcony',new Vector3(-1.38,.42,-.478)],['right window',new Vector3(1.72,.57,-.478)],
+      ]){
+        const p=marker.project(c)
+        assert(Math.abs(p.x)<.89&&Math.abs(p.y)<.75,`${w}×${h} waking view shows ${id}`)
+      }
+      const ceiling=desk.root.getObjectByName('interior plaster ceiling')
+      if(ceiling){
+        ray.setFromCamera(new Vector2(0,.95),c)
+        assert(ray.intersectObject(ceiling).length>0,'upper-frame ray hits actual plaster instead of background')
+      }
       const path=chairCameraPath(c,desk,w,h)
       path.apply(0)
       const standY=c.position.y
-      assert(c.position.y>seat.position.y+.20)
+      assert(c.position.distanceTo(wakeEnd.position)<1e-8&&c.quaternion.angleTo(wakeEnd.quaternion)<1e-6)
+      assert.equal(c.fov,wakeEnd.fov,'no lens jump from opening eyes to chair cue')
+      assert.deepEqual(c.view,wakeEnd.view)
+      assert.deepEqual(path.points.chair,wake.points.chair)
+      assert(c.position.y>seat.position.y+.10)
       const {x,y}=path.points.chair
       assert(x>0&&x<w&&y>0&&y<h)
       assert(chairHit(chair,ray,c,new Vector2(2*x/w-1,1-2*y/h)),`${w}×${h} actual chair mesh ray hits the cue`)
@@ -49,6 +75,8 @@ test('chair sits on the real floor, accepts mesh hits and lowers to the existing
       const standingEye=c.position.clone(),standingQ=c.quaternion.clone()
       path.apply(.0015)
       assert(c.position.distanceTo(standingEye)<.003&&c.quaternion.angleTo(standingQ)<.003,'no start cut')
+      path.apply(.32)
+      assert(c.position.y>1,'stand up into the walk before lowering onto the chair')
       path.apply(.68)
       assert(c.position.y<standY&&c.position.y>seat.position.y)
       path.apply(.999)

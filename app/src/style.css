@@ -124,3 +124,8 @@ dialog::backdrop{background:#080815cf}
 
 .room-view-toggle{background:var(--paper)}
 .room-view-toggle[aria-pressed=true]{background:var(--pink)}
+
+.room-actions{position:absolute;right:var(--edge);bottom:16px;z-index:2;display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
+.room-actions button{border:2px solid var(--ink);background:var(--paper);color:var(--ink);padding:0 8px;font-size:12px}
+.room-actions button[aria-pressed=true]{background:var(--lime)}
+@media(max-width:500px){.room-actions{left:var(--edge);display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}

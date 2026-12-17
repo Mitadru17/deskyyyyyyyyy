@@ -32,6 +32,7 @@ export function InspectionPass({desk,focus,id,reduced}:Props){
   const bottle=id==='water_bottle'
   const pass=useMemo(()=>makePass(bottle),[bottle])
   const layers=useMemo(()=>new Map<T.Object3D,number>(),[pose])
+  const visual=useRef<T.Object3D|undefined>(undefined)
   const travel=useRef({t:0,last:0,done:false,yaw:0,pitch:0,refit:true})
   useLayoutEffect(()=>{
     pose.node.traverse(o=>{layers.set(o,o.layers.mask);o.layers.set(1)})
@@ -64,12 +65,18 @@ export function InspectionPass({desk,focus,id,reduced}:Props){
     s.last=now
     const going=mode!=='exiting'
     const goal=going?1:0
-    s.t=reduced?goal:T.MathUtils.clamp(s.t+ms/(going?1030:-780),0,1)
+    s.t=reduced?goal:T.MathUtils.clamp(s.t+Math.min(ms,64)/(going?1030:-780),0,1)
     const k=reduced?1:1-Math.exp(-Math.min(ms,40)/58)
     const turn=rotation.current
     if(mode==='focused'){
       s.yaw+=k*(turn.yaw-s.yaw)
       s.pitch+=k*(turn.pitch-s.pitch)
+    }
+    const loaded=pose.node.getObjectByName('glb_visual_'+id)
+    if(loaded!==visual.current){
+      visual.current=loaded
+      pose.visibleBounds()
+      s.refit=true
     }
     if(s.refit){
       const portrait=window.matchMedia('(max-aspect-ratio:1/1) and (min-height:541px)').matches
