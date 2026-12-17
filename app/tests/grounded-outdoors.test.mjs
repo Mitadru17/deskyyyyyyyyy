@@ -39,12 +39,14 @@ test('brown land instead of exposed sky at the lower portals, clear flowerpot an
             ray.setFromCamera(new T.Vector2(x,y),camera)
             const obj=ray.intersectObject(d.root,true).find(hit=>clear(hit.object)&&hit.object!==r.winSky&&hit.object!==r.balcSky)?.object
             if(obj===r.winSky||obj===r.balcSky||!obj){sky++;continue}
-            if(obj.parent?.name?.endsWith('depth_layers')||obj.parent?.name==='balcony_avenue_traffic')outside++
+            let exterior=false
+            for(let n=obj;n;n=n.parent)exterior ||= n.name.endsWith('depth_layers') || n.name==='balcony_avenue_traffic'
+            if(exterior)outside++
             else covered++
           }
         }
         counts.push({width,balcony,outside,sky,covered})
-        assert(outside>=14,'representative lower rays see actual ground/city, not just guard or sash')
+        assert(outside>=14,`representative lower rays see actual ground/city, not just guard or sash: ${width} ${balcony} ${outside}/45`)
         assert(sky<=2,'no blue void visible through lower field')
       }
     }

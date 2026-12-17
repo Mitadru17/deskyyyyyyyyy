@@ -17,8 +17,11 @@ test('outdoor vistas are separate depth layers and remain compatible with rain',
     effect.update(1000, { dayPhase: 'night', condition: 'rain' }, { reduced: true, rightOpen: true, balconyOpen: true, hidden: false })
     for (const group of [win, balc]) {
       const vista = group.children.find(n => n.name.endsWith('depth_layers'))
-      assert.equal(vista.children.length, 4)
-      assert(vista.children.every(n => n.isInstancedMesh && n.count > 1 && n.boundingSphere.radius > 0))
+      const batches=vista.children.filter(n=>n.isInstancedMesh)
+      assert.equal(batches.length,4)
+      assert(batches.every(n=>n.count>1&&n.boundingSphere.radius>0))
+      if(group===win)assert.equal(vista.children.length,4)
+      else assert(!vista.getObjectByName('balcony_sourced_modular_buildings').visible,'sourced city stays hidden in the room')
       assert(group.children.some(n => n.isLineSegments && n.visible))
     }
     assert.notEqual(win.children[0].name, balc.children[0].name)

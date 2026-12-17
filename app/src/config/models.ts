@@ -39,6 +39,7 @@ export const PRODUCTION_MODELS: ModelEntry[] = [
   { id: 'speaker', url: '/models/objects/speaker.glb' },
   { id: 'shelves', url: '/models/objects/shelves.glb' },
   { id: 'floor_lamp', url: '/models/objects/floor_lamp.glb' },
+  { id:'balcony_potted_plant', url:'/models/decor/balcony-potted-plant-02.glb', groupName:'balcony_plant_asset', deferred:true },
   { id:'orange_carton', url:'/models/decor/orange-juice-carton.glb', groupName:'juice_carton', scale:.76, offsetY:.001, deferred:true },
   { id:'side_ceramic_vase', url:'/models/decor/ceramic-vase-02.glb', groupName:'side_ceramic_vase', scale:.466, offsetY:-.00053, deferred:true },
 ]

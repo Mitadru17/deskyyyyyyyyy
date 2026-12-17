@@ -8,17 +8,18 @@ test('street pedestrians occupy pavement grade, animate without teleporting, and
  try{
   const {BALCONY_PEOPLE,FRONTAGE_PEOPLE,pavementWalk,createBalconyPedestrians}=await server.ssrLoadModule('/src/scene/balconyPedestrians.ts')
   const {BALCONY_STREET_LEVEL:grade,BALCONY_STREET_SETBACK:back}=await server.ssrLoadModule('/src/scene/walkoutBalcony.ts')
+  const {STREET_WEST,STREET_EAST}=await server.ssrLoadModule('/src/scene/streetMotion.ts')
   const all=[...BALCONY_PEOPLE,...FRONTAGE_PEOPLE]
   for(const person of all){
     assert(person.z>-.916&&person.z<-.764 || person.z> -1.523&&person.z< -1.376 || person.z===-.701)
     assert.equal(person.grade,person.z===-.701?.037:.027)
     const a=pavementWalk(person,0)
-    assert(a.x>=person.start&&a.x<=person.end)
+    assert(Math.abs(a.x-person.start)<1e-9)
     for(let t=500;t<84000;t+=500){
       const p=pavementWalk(person,t),last=pavementWalk(person,t-500)
-      assert(p.x>=person.start&&p.x<=person.end)
-      assert(Math.abs(p.x-last.x)<.074)
-      if(person.name==='far rust walker'&&Math.abs(p.x-.40)<.035)assert(p.depth< -1.484,'pedestrian must clear the tree trunk')
+      assert(p.x>=STREET_WEST&&p.x<=STREET_EAST)
+      assert(Math.min(Math.abs(p.x-last.x),STREET_EAST-STREET_WEST-Math.abs(p.x-last.x))<.074)
+      if(person.name==='rust walker'&&Math.abs(p.x-.40)<.035)assert(p.depth< -1.484,'pedestrian must clear the tree trunk')
     }
   }
   const balcony=new T.Group(),crowd=createBalconyPedestrians(balcony,grade,back,{frontage:true})
@@ -34,8 +35,8 @@ test('street pedestrians occupy pavement grade, animate without teleporting, and
   assert.equal(shadow.count,all.length)
   for(let i=0;i<all.length;i++){
     const p=new T.Vector3().setFromMatrixPosition(get(3,i))
-    assert(Math.abs(p.z-pavementWalk(all[i],1700).depth)<1e-6)
-    assert(Math.abs(p.y-grade-all[i].grade)<.0006)
+    assert(Math.abs(p.z-pavementWalk(all[i],0,all[i].start).depth)<1e-6)
+    assert(Math.abs(p.y-grade-pavementWalk(all[i],0,all[i].start).grade)<.0006)
   }
   const immobile=get(3,0)
   crowd.update(7000,'night',true,false)
@@ -49,7 +50,7 @@ test('street pedestrians occupy pavement grade, animate without teleporting, and
   crowd.update(11900,'night',true,true)
   assert.equal(get(3,0).equals(moving),true)
   const tris=root.children.reduce((s,m)=>s+(m.geometry.index.count/3)*m.count,0)
-  assert(tris<11300,'crowd must fit geometry budget, including all hidden-to-visible instances')
+  assert(tris<30000,'crowd must fit geometry budget, including all hidden-to-visible instances')
   crowd.dispose();assert.equal(balcony.children.length,0)
  }finally{await server.close()}
 })

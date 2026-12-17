@@ -93,20 +93,26 @@ export function addWalkoutBalcony(k:Kit,wall:T.Group){
   }
 
   // Counter the facade's visual rake locally so the ceramic pot stays round.
-  const planter=group(balc,'balcony_floor_planter',[-width/2+.18,rimY+.010,-.350])
+  const planter=group(balc,'balcony_floor_planter',[-width/2+.52,rimY+.010,-.350])
   const ps=.69
   planter.matrixAutoUpdate=false
   planter.matrix.set(ps,0,-rake*ps,planter.position.x,0,ps,0,planter.position.y,
     0,0,ps/depthScale,planter.position.z,0,0,0,1)
-  const clay=k.cyl(planter,[0,.009,0],.115,.018,'#665047',32)
+  // Retain a synchronous proxy until the actual Poly Haven GLB is fetched.
+  // The imported pot has its own base, rim, soil and leaves.
+  const plantMount=group(planter,'balcony_plant_asset',[0,0,0])
+  plantMount.userData.decoration=true
+  const fallback=group(plantMount,'balcony_plant_fallback',[0,0,0])
+  fallback.userData.proxyVisual=true
+  const clay=k.cyl(fallback,[0,.009,0],.115,.018,'#665047',32)
   clay.name='unglazed drainage saucer'
   for(const x of [-.043,.043])
-    k.box(planter,[x,.004,.005],[.048,.008,.102],'#4f4540',.002).name='saucer foot'
-  // A very small contact tone anchors the pot without a large painted shadow.
-  const contact=k.haze(planter,[0,.001,0],.273,.273,'#2c2825',.47,true)
-  contact.userData.excludeFit=true
-  const ceramic=group(planter,'planted ceramic',[0,.017,0])
+    k.box(fallback,[x,.004,.005],[.048,.008,.102],'#4f4540',.002).name='saucer foot'
+  const ceramic=group(fallback,'planted ceramic',[0,.017,0])
   addPlant(k,ceramic,'floor','#957367',119)
+  // A subtle contact tone anchors both versions without another cast light.
+  const contact=k.haze(planter,[0,.001,0],.427,.427,'#2c2825',.46,true)
+  contact.userData.excludeFit=true
   planter.traverse(obj=>{obj.userData.roomExtent=true})
 
   // Permanent legacy ID keeps the user's accessibility target and state unchanged.

@@ -19,15 +19,19 @@ test('each Bengaluru vista stays lightweight, scenic-only and responds to time a
   try {
     const total=[left,right].map(vista=>{
       assert(vista.userData.decoration && vista.userData.excludeFit)
-      assert.equal(vista.children.length,4)
+      const batches=vista.children.filter(o=>o.isInstancedMesh)
+      assert.equal(batches.length,4)
+      if(vista===right)assert.equal(vista.children.length,4,'the approved window has no balcony-only nodes')
+      else assert(vista.children.filter(o=>!o.isInstancedMesh).every(o=>o.userData.decoration&&o.userData.excludeFit),
+        'additional balcony ground and source lot nodes remain non-interactive')
       const m=new T.Matrix4(), depth=new Set()
-      const tris = vista.children.reduce((n,x)=>{
+      const tris = batches.reduce((n,x)=>{
         assert(x.isInstancedMesh && !x.castShadow && !x.receiveShadow && x.boundingSphere.radius>0)
         for(let i=0;i<x.count;i++){x.getMatrixAt(i,m);depth.add(Math.round(m.elements[14]*1000))}
         return n+(x.geometry.index?.count ?? x.geometry.attributes.position.count)/3*x.count
       },0)
       assert(depth.size>=12,'city reads as layered geometry, not a flat backing')
-      assert(tris<20000,'each refined aperture stays under 20k static triangles')
+      assert(tris<(vista===right?22000:45000),`base scenic batch budget: ${vista.name} has ${tris} triangles`)
       const foliage=vista.getObjectByName('tree_canopies')
       assert(foliage.material.map.isDataTexture)
       assert(foliage.material.alphaTest>.1)

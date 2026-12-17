@@ -43,6 +43,20 @@ export function addBalconyDistrict(
   }
   // Extend the main avenue around the frontage and behind the camera wedge.
   add(0,asphalt,-11.04,ground,avenue,5.1,.010,.46)
+  // The west end disappears at a real bend around a corner parcel. The
+  // traffic lanes remain straight through the entire visible aperture.
+  add(0,asphalt,-17.65,ground+.0004,avenue,8.16,.010,.46)
+  add(0,asphalt,-21.62,ground+.0005,avenue-1.34,.46,.010,2.72)
+  for(const side of [-1,1]){
+    add(0,foot,-17.42,ground+.014,avenue+side*.305,7.68,.026,.15)
+    add(0,foot,-21.62+side*.307,ground+.014,avenue-1.30,.15,.026,2.64)
+  }
+  const streetZ=-2.66
+  add(0,asphalt,-16.65,ground+.005,streetZ,10.04,.011,.29)
+  for(let i=0;i<32;i++)mark(-13.72-i*.249,avenue,.090,.006,.0063)
+  add(0,'#a4967f',-20.49,ground+.010,avenue-.80,1.19,.026,.61)
+  add(0,'#b7aa97',-20.56,ground+.36,avenue-.57,.87,.69,.48)
+  add(0,'#a49a88',-20.56,ground+.715,avenue-.57,.92,.023,.53)
   add(0,asphalt,7.43,ground,avenue,5.06,.010,.46)
   for(const x of [-11.04,7.43])for(const s of [-1,1]){
     add(0,foot,x,ground+.014,avenue+s*.305,5.10,.026,.15)
@@ -51,6 +65,40 @@ export function addBalconyDistrict(
   for(let i=0;i<16;i++){
     mark(-8.58-i*.31,avenue,.11,.006,.0063)
     mark(4.95+i*.31,avenue,.11,.006,.0063)
+  }
+
+  // Narrow west-side service link from the avenue into the actual ward grid.
+  // The alley occupies the lot gap, not the foreground railing or the road.
+  const alley=-3.244
+  const zMount=avenue-.232, zEnd=-2.66, span=zMount-zEnd
+  add(0,asphalt,alley,ground+.003,(zMount+zEnd)/2,.219,.009,span)
+  for(const side of [-1,1]){
+    add(0,foot,alley+side*.132,ground+.014,(zMount+zEnd)/2,.044,.022,span)
+    for(let j=0;j<5;j++)add(0,joint,alley+side*.132,ground+.025,zMount-.18-j*.21,.040,.002,.003)
+  }
+  add(0,'#777e6c',alley-.184,ground+.018,-2.324,.186,.026,.372)
+  for(let i=0;i<4;i++)mark(alley,-2.10-i*.117,.003,.045,.0084)
+  add(3,'#a58b6b',alley+.153,ground+.226,-1.84,.023,.015,.026)
+  bough('#777064',[alley+.155,ground,-1.83],[alley+.155,ground+.241,-1.83],.007)
+
+  add(0,asphalt,13.20,ground+.0005,avenue,6.53,.010,.46)
+  add(0,asphalt,16.40,ground+.0006,avenue-1.30,.46,.010,2.64)
+  for(const side of [-1,1]){
+    add(0,foot,13.23,ground+.014,avenue+side*.305,6.52,.026,.15)
+    add(0,curb,13.23,ground+.025,avenue+side*.238,6.52,.020,.023)
+    add(0,foot,16.4+side*.305,ground+.014,avenue-1.26,.15,.026,2.66)
+  }
+  for(let i=0;i<22;i++)mark(10.00+i*.298,avenue,.108,.006,.0063)
+  for(const [i,x] of [7.72,8.53,9.47,10.48,11.49,12.51,13.46,14.58,15.42].entries()){
+    const z=-2.17+(i%3)*.091, w=.64+i%3*.091, h=.31+(i*13%7)*.045, d=.61
+    const plasters=['#a99b89','#a9a697','#9c968d','#a79a8e']
+    const y=ground+.016
+    add(0,'#857f73',x,y,z,w+.083,.023,d+.110)
+    add(0,plasters[i%4],x,y+h*.5,z,w,h,d)
+    add(0,'#a8a197',x,y+h+.008,z,w+.039,.021,d+.036)
+    const zz=z+d*.501+.006
+    for(let floor=0;floor<3;floor++)for(const side of [-1,1])
+      add((i+floor+side)%7===0?3:0,'#829088',x+w*.23*side,y+h*(.24+floor*.28),zz,w*.23,.045,.009)
   }
 
   const stucco=['#c6b9a4','#c6c0aa','#adaea0','#c5a393','#d0c2ad','#adafaf','#c2b49c']
@@ -113,7 +161,7 @@ export function addBalconyDistrict(
           put(0,'#aa8d72',xx,base+.015,front+.065,wide*.85,.010,.130)
         }
         // Far buildings keep depth and evening windows but drop tiny rail/lintel
-        // repeats well below a screen pixel. The district has no GLB fetches.
+        // repeats well below a screen pixel. These are independently instanced streetside shells.
         for(let f=frontage?1:0;f<floors;f+=depth===3?2:1){
           const y=base+unit*(f+.60)
           if(close&&f>0&&(mode===1||mode===4||mode===6)){
@@ -135,6 +183,52 @@ export function addBalconyDistrict(
         }
         x+=plot+.021+random()*.057;lot++
       }
+    }
+  }
+
+  // Right-hand corner ward, previously bare grade and miniature far roofs.
+  // Stagger the medical office, corner shops and three walk-up apartments
+  // across the intervening blocks, keeping sidewalk/driving lanes open.
+  for(const [id,x,z,w,d,levels] of [
+    [0,2.63,-1.99,.46,.52,3],
+    [2,4.04,-2.02,.75,.59,3],
+    [4,5.77,-1.95,.82,.53,3],[5,6.90,-1.99,.68,.60,3],
+    [6,2.05,-2.44,.46,.19,1],[7,4.58,-2.43,.64,.20,1],
+  ]){
+    const base=ground+.014, unit=.143, height=levels*unit, front=z+d/2
+    const warm=['#b8a18c','#bcb7a4','#a69083','#bab39d','#bcc1b9'][id%5]
+    const trim=['#877163','#b2a293','#927e77','#9e9886','#929c96'][id%5]
+    add(0,'#8b8275',x,base+.013,z,w+.082,.024,d+.105)
+    add(0,warm,x,base+height*.5,z,w,height,d)
+    add(0,trim,x,base+height+.009,z,w+.037,.018,d+.034)
+    add(0,warm,x+w*.12,base+height+.052,z-d*.09,w*.37,.07,d*.54)
+    if(levels>1)add(2,'#5e615a',x-w*.23,base+height+.049,z-.080,.043,.073,.043)
+    add(0,'#5f5e56',x,base+.047,front+.003,w*.81,.086,.014)
+    add(0,trim,x,base+.097,front+.035,w*.91,.018,.069)
+    add(3,'#af946c',x+w*.19,base+.054,front+.011,w*.25,.055,.004)
+    for(let f=1;f<levels;f++){
+      const y=base+(f+.56)*unit
+      for(const [j,dx] of [-.29,-.015,.27].entries()){
+        add(0,trim,x+dx*w,y,front+.006,w*.197,.083,.009)
+        add((id+f+j)%5===0?3:0,(id+f+j)%5===0?'#b09a7a':'#687477',x+dx*w,y+.001,front+.012,w*.154,.066,.003)
+      }
+      if((id+f)%2===0){
+        add(0,trim,x-w*.16,y-.044,front+.023,w*.61,.012,.042)
+        add(0,'#63665f',x-w*.16,y-.020,front+.043,w*.61,.004,.005)
+      }
+      add(0,'#777f7e',x+w*.501,y,z+.062,.005,.064,d*.21)
+    }
+  }
+  // Planted lawn and a lateral service path occupy gaps without making a
+  // continuous barricade from the balcony eye position.
+  for(const [i,x] of [2.22,2.91,3.66,4.43,5.38,6.26,7.3].entries()){
+    const z=avenue-.443
+    add(0,'#a09584',x,ground+.018,z,.22,.024,.17)
+    add(0,'#64715f',x,ground+.033,z,.18,.022,.135)
+    if(i%2===0){
+      const height=.28+i*.014
+      bough('#786f5d',[x,ground+.05,z],[x-.012,ground+height,z],.009)
+      for(let p=0;p<4;p++)add(1,['#637c59','#758463','#778256'][p%3],x+(p-1.5)*.049,ground+height+(p%3)*.026,z,.14,.10,1,(p-1.5)*.16)
     }
   }
 

@@ -91,12 +91,36 @@ function Model({screen,roomView,roomFocus=null,focusRoom,balconyView,enterBalcon
   const [roomActions]=useState(()=>createRoomInteractions(desk.root))
   const [pickRoomFocus]=useState(()=>createRoomFocusPicker(desk.root))
   const [couch]=useState(()=>createCouchReveal(desk.root))
-  const [outdoors]=useState(()=>createOutdoors(desk))
   const glbRef=useRef<LoadedModelsHandle|null>(null)
   const watchRef=useRef<ReturnType<typeof mountWristwatch>|null>(null)
   const idleMotion=useRef(false)
   const headPointer=useRef({x:0,y:0})
-  const {gl,scene,camera,size,invalidate,setDpr}=useThree()
+  const {gl,scene,camera,size,invalidate,setDpr,setSize}=useThree()
+  const [outdoors]=useState(()=>createOutdoors(desk,invalidate))
+  // On portrait, entering balcony focus expands the host independently of
+  // the window viewport. Keep the R3F backing size in sync even if the default
+  // measure callback coalesces the seated and expanded rectangles.
+  const hostResizable=useRef(false)
+  useLayoutEffect(()=>{
+    if(!balconyView&&!hostResizable.current)return
+    hostResizable.current=balconyView
+    let frame=0
+    const host=gl.domElement.closest('.stage')
+    if(!host)return
+    const sync=()=>{
+      const r=host.getBoundingClientRect()
+      const w=Math.round(r.width),h=Math.round(r.height)
+      if(w<1||h<1)return
+      const c=gl.domElement.getBoundingClientRect()
+      if(Math.abs(c.width-w)>1||Math.abs(c.height-h)>1){
+        setSize(w,h,r.top,r.left)
+        invalidate()
+      }
+    }
+    sync()
+    frame=requestAnimationFrame(sync)
+    return ()=>cancelAnimationFrame(frame)
+  },[balconyView,gl,setSize,invalidate])
   const movingCamera=!reduced&&(state.phase==='rising'||state.phase==='seating'||screen.mode==='entering'||screen.mode==='exiting')
   const dprProbe=useRef<ReturnType<typeof motionSampler>|null>(null)
   const previousPressure=useRef(false)

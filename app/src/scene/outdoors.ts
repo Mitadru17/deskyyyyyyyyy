@@ -1,8 +1,11 @@
 import { BALCONY_STREET_LEVEL, BALCONY_STREET_SETBACK } from './walkoutBalcony'
 import {createBirdMesh} from './windowBird'
+import {preloadStreetFleet} from './streetFleetVisual'
+import {loadBalconyModular} from './balconyModular'
 import {addBalconyDistrict,makeCityGrade} from './balconyDistrict'
 import {createTechCommute} from './techSpine'
 import {createStreetCar} from './streetCarMesh'
+import {streetClock,streetFrame,streetLoop,type TravelDirection} from './streetMotion'
 import {createBengaluruStreetDetails} from './bengaluruStreetDetails'
 import {createBalconyPedestrians} from './balconyPedestrians'
 import * as T from 'three'
@@ -184,7 +187,7 @@ function vistaSurfaces(){
 // Original neighbourhood studies, not replicas or photo backdrops. Form cues: WRI
 // Bengaluru Climate Action Plan p.152 (terraces), TERI Jayanagar street study
 // p.39 (canopy and streets), MAP Architects' Strata Koramangala (deep balconies).
-function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof vistaSurfaces>) {
+function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof vistaSurfaces>,onVisualChanged?:()=>void) {
   const root = new T.Group()
   root.name = balcony ? 'balcony_depth_layers' : 'window_residential_depth_layers'
   if(balcony)root.position.z=-BALCONY_STREET_SETBACK
@@ -230,19 +233,22 @@ function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof v
           #endif`)
     }
   }
-  const aerial={value:new T.Color()}, districtFocus={value:0}, ambientLift={value:0}
+  const aerial={value:new T.Color()}, districtFocus={value:0}, ambientLift={value:0}, airMoisture={value:.65}
   if(balcony)for(const material of materials){
     const original=material.onBeforeCompile
     material.onBeforeCompile=(shader,renderer)=>{
       original(shader,renderer)
-      shader.uniforms.aerialCity=aerial; shader.uniforms.districtFocus=districtFocus;shader.uniforms.ambientLift=ambientLift
+      shader.uniforms.aerialCity=aerial; shader.uniforms.districtFocus=districtFocus;shader.uniforms.ambientLift=ambientLift; shader.uniforms.airMoisture=airMoisture
       shader.vertexShader='varying float districtDepth;\n'+shader.vertexShader.replace('#include <project_vertex>',
         '#include <project_vertex>\n districtDepth=-mvPosition.z;')
-      shader.fragmentShader='uniform vec3 aerialCity; uniform float districtFocus; uniform float ambientLift; varying float districtDepth;\n'+shader.fragmentShader.replace(
+      shader.fragmentShader='uniform vec3 aerialCity; uniform float districtFocus; uniform float ambientLift; uniform float airMoisture; varying float districtDepth;\n'+shader.fragmentShader.replace(
         '#include <opaque_fragment>',
-        'outgoingLight=mix(outgoingLight*(1.+districtFocus*ambientLift),aerialCity,smoothstep(5.25,9.95,districtDepth)*.76*districtFocus);\n #include <opaque_fragment>')
+        `float cityDepthFade=smoothstep(5.35,12.15,districtDepth)*districtFocus;
+         float cityNearLift=1.+ambientLift*districtFocus*(1.-0.38*cityDepthFade);
+         outgoingLight=mix(outgoingLight*cityNearLift,aerialCity,cityDepthFade*airMoisture);
+         #include <opaque_fragment>`)
     }
-    material.customProgramCacheKey=()=>material===materials[1]?'balcony-wind-and-aerial-v2':'balcony-aerial-v2'
+    material.customProgramCacheKey=()=>material===materials[1]?'balcony-wind-and-aerial-v3':'balcony-aerial-v3'
   }
   const geos = [box,crown,tube,box]
   const instances:{matrix:T.Matrix4;color:T.Color}[][] = names.map(()=>[])
@@ -287,10 +293,17 @@ function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof v
   }
   for(const side of [-1,1]){
     const edge=roadZ+side*(roadWidth/2)
-    add(0,'#ae9e88',balcony?-1.80:.13,ground+.014,edge+side*.075,balcony?13.4:7.9,.026,.15)
-    add(0,'#c3b39f',balcony?-1.80:.13,ground+.028,edge+side*.008,balcony?13.4:7.9,.027,.025)
+    // A live service street cuts through the *balcony* curb at the west gap.
+    // Leave the right-window construction and its instance sequence intact.
+    const sidewalk=balcony&&side<0?[[-8.5,-3.355],[-3.134,4.9]]:balcony?[[-8.5,4.9]]:[[-3.82,4.08]]
+    for(const [from,to] of sidewalk){
+      const middle=balcony?(from+to)*.5:.13, length=balcony?to-from:7.9
+      add(0,'#ae9e88',middle,ground+.014,edge+side*.075,length,.026,.15)
+      add(0,'#c3b39f',middle,ground+.028,edge+side*.008,length,.027,.025)
+    }
     for(let i=0;i<29;i++){
       const x=-3.34+i*.251
+      if(balcony&&side<0&&x>-3.36&&x<-3.13)continue
       add(0,'#9c8d79',x,ground+.021,edge+side*.076,.003,.011,.138)
       if(i%6===2)add(0,'#555953',x+.016,ground+.025,edge+side*.064,.041,.007,.062)
     }
@@ -527,6 +540,8 @@ function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof v
   const seatedCounts=instances.map(list=>list.length)
   const meshes:T.InstancedMesh[]=[]
   if(balcony)addBalconyDistrict(add,ground,roadZ,random(14932),bough)
+  const sourced=balcony?loadBalconyModular(root,ground,onVisualChanged):null
+  let balconyReady=false
   for (const [i,list] of instances.entries()){
     const mesh=new T.InstancedMesh(geos[i],materials[i],list.length)
     mesh.name=names[i]; mesh.userData.decoration=true
@@ -535,15 +550,17 @@ function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof v
   }
   const target=materials.map(()=>new T.Color()), light=new T.Color(), groundTint=new T.Color('#878173')
   return {
-    setPalette(p: ReturnType<typeof skyPalette>, phase: DayPhase, immediate: boolean) {
+    setPalette(p: ReturnType<typeof skyPalette>, phase: DayPhase, immediate: boolean, condition?:WeatherCondition) {
       const daylight = phase==='day'
       target[0].set(p.city).lerp(light.set(p.bot),daylight?.78:.28)
       target[1].set(p.tree).lerp(light.set(p.bot),daylight?.72:.23)
       target[2].copy(target[0])
       target[3].set(p.city).lerp(light.set(p.litWin),daylight?.56:Math.max(.82,p.litAlpha))
       if(grade){
-        ambientLift.value=phase==='night'?.48:phase==='dusk'?.12:0
-        aerial.value.set(p.mid).lerp(light.set(p.bot),phase==='night'?.26:.42)
+        // A little urban bounce on street-facing material; no uniform blue veil.
+        ambientLift.value=phase==='night'?1.32:phase==='dusk'?.17:0
+        airMoisture.value=condition==='fog'?.83:condition==='rain'||condition==='heavy_rain'||condition==='thunder'?.74:.67
+        aerial.value.set(p.mid).lerp(light.set(p.bot),phase==='night'?.39:.42)
         grade.soil.value.set('#878173').multiply(target[0])
       }
       if(immediate)materials.forEach((m,i)=>m.color.copy(target[i]))
@@ -551,9 +568,11 @@ function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof v
     tick(dt:number){
       materials.forEach((m,i)=>m.color.lerp(target[i],1-Math.exp(-dt*3)))
       if(seatedGround)seatedGround.material.color.copy(materials[0].color).multiply(groundTint)
+      sourced?.update(Boolean(districtFocus.value),materials[0].color,balconyReady)
     },
     setActive(on:boolean){root.visible=on},
-    setFocused(on:boolean){
+    setFocused(on:boolean,doorOpen=on){
+      balconyReady=doorOpen
       if(!grade||!seatedGround||Boolean(districtFocus.value)===on)return
       districtFocus.value=on?1:0
       grade.mesh.visible=on
@@ -567,50 +586,66 @@ function createVista(parent: T.Group, balcony: boolean, maps:ReturnType<typeof v
     dispose(){
       parent.remove(root)
       for(const mesh of root.children)if(mesh instanceof T.InstancedMesh)mesh.dispose()
-      grade?.dispose();seatedGround?.material.dispose()
+      sourced?.dispose();grade?.dispose();seatedGround?.material.dispose()
       box.dispose();crown.dispose();tube.dispose();materials.forEach(m=>m.dispose())
     },
   }
 }
 
 // Only visible and scheduled in deliberate balcony focus. All individual
-// subparts are merged by car; three draw calls total, sharing one material.
-function createStreetTraffic(parent:T.Group){
+// Vehicle subparts are merged. Only frustum-relevant cars draw, with one shared material.
+function createStreetTraffic(parent:T.Group,onVisualChanged?:()=>void){
   const root=new T.Group()
   root.name='balcony_avenue_traffic';root.position.z=-BALCONY_STREET_SETBACK;root.userData.decoration=true;root.userData.excludeFit=true
   root.visible=false;parent.add(root)
   const material=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false,side:T.DoubleSide})
-  const laneSpeed=Array.from({length:2},()=>.31+Math.random()*.085)
-  const cars=Array.from({length:3},(_,i)=>{
-    const lane=BALCONY_ROAD_Z+(i%2===0?.066:-.066),heading=i%2===0?1:-1
-    const start=(i*.30+Math.random()*.085+.11)%1,speed=laneSpeed[i%2]
-    const shape=.92+Math.random()*.14
-    // Keep original random consumption so sidewalk pedestrians/trees/district
-    // foliage retain the same phase/placement on deterministic scene captures.
-    const variation=Math.random()
-    const mesh=createStreetCar(i,material)
+  // Nonuniform headways with explicit between-car slots for the bus and auto.
+  // Cars within a lane share its changing flow speed to prevent overtaking.
+  const slots:[number,TravelDirection][]=[
+    [-1.58,1],[-.61,-1],[1.48,1],[.69,-1],[-3.55,1],[-2.98,-1],
+    [5.17,1],[3.56,-1],[-9.06,1],[-7.52,-1],[-14.44,1],[-14.51,-1],
+    [-19.35,1],[-18.41,-1],[7.73,1],[7.62,-1],[-16.92,1],[-16.09,-1],[-11.72,1],[-12.02,-1],
+    [-6.12,1],[-9.81,-1],[3.49,1],[-5.22,-1],[5.58,-1],[8.83,-1],
+    [10.15,1],[11.45,-1],[12.80,1],[13.73,-1],
+  ]
+  // Preserve the historical random consumption before the weather particle setup.
+  const looks=Array.from({length:2+3*3},()=>Math.random())
+  const cars=slots.map(([x,heading],i)=>{
+    const lane=BALCONY_ROAD_Z+heading*.066
+    const shape=.92+looks[(i+3)%looks.length]*.14,variation=looks[(i+8)%looks.length]
+    const mesh=createStreetCar(i%5,material,onVisualChanged)
     mesh.scale.set(shape,1,.95+variation*.11)
     mesh.rotation.y=heading>0?0:Math.PI
-    mesh.position.y=BALCONY_STREET_LEVEL+.0048
+    mesh.position.set(x,BALCONY_STREET_LEVEL+.0048,lane)
     root.add(mesh)
-    return {mesh,lane,heading,start,speed}
+    return {mesh,lane,heading,path:streetLoop(x,heading)}
   })
-  const commute=createTechCommute(parent,BALCONY_STREET_LEVEL,BALCONY_ROAD_Z,BALCONY_STREET_SETBACK)
-  let travel=0, last=0
-  const span=4.38
+  const bus=streetLoop(2.03,-1),auto=streetLoop(-.04,1)
+  const commute=createTechCommute(parent,BALCONY_STREET_LEVEL,BALCONY_ROAD_Z,BALCONY_STREET_SETBACK,onVisualChanged)
+  const clock=streetClock(),framing=streetFrame(root)
   return {
-    update(now:number,phase:DayPhase,active:boolean,animated:boolean){
-      if(active&&animated&&last)travel+=Math.min(.16,(now-last)/1000)
-      last=active&&animated?now:0
+    update(now:number,phase:DayPhase,active:boolean,animated:boolean,camera?:T.Camera){
+      const dt=clock.advance(now,active&&animated)
       root.visible=active
-      commute.update(active,phase,span,
-        cars[1].start+.63-travel*laneSpeed[1]/span,
-        cars[0].start-.071+travel*laneSpeed[0]/span)
-      if(!active)return
+      if(!active){commute.update(false,phase,bus.x,auto.x);return}
+      framing.set(camera)
+      const seconds=clock.seconds
+      const eastDistance=dt*(.374+.056*Math.sin(seconds*.372+.61))
+      const westDistance=dt*(.463+.062*Math.sin(seconds*.284+1.71))
+      const height=BALCONY_STREET_LEVEL+.047
+      const advance=(path:ReturnType<typeof streetLoop>,distance:number,lane:number,radius:number)=>{
+        const visible=(x:number)=>framing.touches(x,height,lane,radius)
+        const x=path.advance(distance,(exit,entry)=>!visible(exit)&&!visible(entry))
+        return {x,visible:visible(x)}
+      }
+      const busPose=advance(bus,westDistance,BALCONY_ROAD_Z-.066,.245)
+      const autoPose=advance(auto,eastDistance,BALCONY_ROAD_Z+.066,.118)
+      commute.update(true,phase,busPose.x,autoPose.x,busPose.visible,autoPose.visible)
       material.color.set(phase==='night'?'#8e9bb3':phase==='dusk'?'#c6ab97':'#f3eee3')
-      cars.forEach(({mesh,lane,heading,start,speed})=>{
-        mesh.position.x=-2.17+span*T.MathUtils.euclideanModulo(start+heading*travel*speed/span,1)
-        mesh.position.z=lane
+      cars.forEach(({mesh,lane,heading,path})=>{
+        const pose=advance(path,heading>0?eastDistance:westDistance,lane,.126)
+        mesh.position.x=pose.x
+        mesh.visible=pose.visible
       })
     },
     dispose(){commute.dispose();parent.remove(root);cars.forEach(({mesh})=>mesh.geometry.dispose());material.dispose()},
@@ -638,7 +673,7 @@ function createRainField(width: number, height: number, count: number, zLocal: n
   return { lines, geo, mat, seeds, width, height, count }
 }
 
-export function createOutdoors(desk: Desk) {
+export function createOutdoors(desk: Desk,onVisualChanged?:()=>void) {
   const { winSky, balcSky, plantU, plantL, bigPlant, win, balc } = desk.roomNodes
   const winMat = winSky.material as T.MeshBasicMaterial
   const balcMat = balcSky.material as T.MeshBasicMaterial
@@ -668,8 +703,8 @@ export function createOutdoors(desk: Desk) {
   }
   const maps=vistaSurfaces()
   const winVista = createVista(win, false, maps)
-  const balcVista = createVista(balc, true, maps)
-  const traffic=createStreetTraffic(balc)
+  const balcVista = createVista(balc, true, maps, onVisualChanged)
+  const traffic=createStreetTraffic(balc,onVisualChanged)
   const street=createBengaluruStreetDetails(balc,BALCONY_STREET_LEVEL,BALCONY_STREET_SETBACK)
   const pedestrians=createBalconyPedestrians(balc,BALCONY_STREET_LEVEL,BALCONY_STREET_SETBACK,{frontage:true})
   const winRain = createRainField(0.46, 0.78, 42, -0.07)
@@ -685,7 +720,7 @@ export function createOutdoors(desk: Desk) {
   let prevNow = 0
   let birdClock = 0, roostClock=0
   const headRest=bird.crown.position.clone()
-  let wasWindowFocused = false
+  let wasWindowFocused = false, fleetPrefetched=false
 
   function update(
     now: number,
@@ -693,8 +728,11 @@ export function createOutdoors(desk: Desk) {
     opts: { reduced: boolean; rightOpen: boolean; balconyOpen: boolean; hidden: boolean; balconyFocus?:boolean; windowFocused?:boolean; rightVisible?:boolean; balconySkyCamera?:T.PerspectiveCamera },
   ) {
     const balconyActive=!!opts.balconyFocus&&opts.balconyOpen&&!opts.hidden
+    if(typeof window!=='undefined'&&opts.balconyOpen&&!opts.hidden&&!fleetPrefetched){
+      fleetPrefetched=true;preloadStreetFleet()
+    }
     fitBalconySky(balconyActive?opts.balconySkyCamera:undefined)
-    balcVista.setFocused(balconyActive)
+    balcVista.setFocused(balconyActive,opts.balconyOpen&&!opts.hidden)
     // The right window's forced-perspective set stands on a different grade.
     // Its ground cube and sky cannot share the exposed balcony camera: they
     // would mask the real street and leave a floating strip across its view.
@@ -707,7 +745,7 @@ export function createOutdoors(desk: Desk) {
       lastKey = key
       const palette = skyPalette(snap.dayPhase, snap.condition)
       winVista.setPalette(palette, snap.dayPhase, !previous || opts.reduced)
-      balcVista.setPalette(palette, snap.dayPhase, !previous || opts.reduced)
+      balcVista.setPalette(palette, snap.dayPhase, !previous || opts.reduced, snap.condition)
       if (winMat.map?.image instanceof HTMLCanvasElement) {
         drawExteriorSky(winMat.map.image, snap, false)
         winMat.map.needsUpdate = true
@@ -728,8 +766,8 @@ export function createOutdoors(desk: Desk) {
     const rightActive=!balconyActive&&animateWeather&&opts.rightOpen&&(opts.rightVisible??true)
     winVista.breeze(dt,rightActive&&(opts.windowFocused||snap.dayPhase!=='night'||rainy)?(rainy?1.24:snap.dayPhase==='night'?.73:1):0)
     balcVista.breeze(dt,animateWeather&&balconyActive?(rainy?1.22:.87):0)
-    traffic.update(now,snap.dayPhase,!!opts.balconyFocus&&opts.balconyOpen&&!opts.hidden,animateWeather)
-    pedestrians.update(now,snap.dayPhase,balconyActive,animateWeather)
+    traffic.update(now,snap.dayPhase,!!opts.balconyFocus&&opts.balconyOpen&&!opts.hidden,animateWeather,opts.balconySkyCamera)
+    pedestrians.update(now,snap.dayPhase,balconyActive,animateWeather,opts.balconySkyCamera)
 
     // Exterior rain particles only
     winRain.lines.visible = rainy && !balconyActive

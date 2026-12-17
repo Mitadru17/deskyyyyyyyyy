@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import type {DistrictBox} from './balconyDistrict'
+import {attachStreetFleetVisual} from './streetFleetVisual'
 import type {DayPhase} from '../env/weatherProvider'
 
 // Original massing, not a replica or brand. Reference: RMZ Ecoworld 30's
@@ -144,7 +145,7 @@ function cabin(parts:Part[],outline:[number,number][],width:number,color:string,
   parts.push([geo,color])
 }
 
-export function createTechCommute(parent:T.Group,ground:number,avenue:number,setback:number){
+export function createTechCommute(parent:T.Group,ground:number,avenue:number,setback:number,invalidate?:()=>void){
   const busParts:Part[]=[], autoParts:Part[]=[]
   cabin(busParts,[[-.159,.013],[.143,.013],[.162,.033],[.163,.077],[.151,.091],[-.15,.091],[-.162,.078]],
     .069,'#4193c6',.0042)
@@ -206,18 +207,21 @@ export function createTechCommute(parent:T.Group,ground:number,avenue:number,set
   root.userData.decoration=root.userData.excludeFit=true
   root.visible=false
   const bus=styled(busParts,'blue-and-white city bus'),auto=styled(autoParts,'green-yellow auto-rickshaw')
+  const fallbackMaterials=[bus.material,auto.material]
+  const clean=[attachStreetFleetVisual(bus,'bus',invalidate),attachStreetFleetVisual(auto,'rickshaw',invalidate)]
   root.add(bus,auto);parent.add(root)
   return {
-    update(active:boolean,phase:DayPhase,span:number,busProgress:number,autoProgress:number){
+    update(active:boolean,phase:DayPhase,busX:number,autoX:number,busVisible=true,autoVisible=true){
       root.visible=active
       if(!active)return
-      bus.position.set(-2.77+(span+.60)*T.MathUtils.euclideanModulo(busProgress,1),ground+.008,avenue-.066)
-      auto.position.set(-2.17+span*T.MathUtils.euclideanModulo(autoProgress,1),ground+.008,avenue+.066)
+      bus.visible=busVisible;auto.visible=autoVisible
+      bus.position.set(busX,ground+.0052,avenue-.066)
+      auto.position.set(autoX,ground+.0052,avenue+.066)
       bus.rotation.y=Math.PI
       auto.rotation.y=0
       bus.material.color.set(phase==='night'?'#8ca1ba':phase==='dusk'?'#cebfb4':'#e3ece2')
       auto.material.color.set(phase==='night'?'#a5acb1':phase==='dusk'?'#ddc5a8':'#ece9cd')
     },
-    dispose(){root.removeFromParent();for(const mesh of [bus,auto]){mesh.geometry.dispose();mesh.material.dispose()}},
+    dispose(){root.removeFromParent();clean.forEach(fn=>fn());for(const mesh of [bus,auto])mesh.geometry.dispose();fallbackMaterials.forEach(m=>m.dispose())},
   }
 }
