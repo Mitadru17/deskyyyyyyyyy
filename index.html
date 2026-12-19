@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b101e">
+<meta name="description" content="A hand-illustrated Bengaluru rooftop platformer. Three districts. One last signal.">
+<title>Neon Rooftops — Bengaluru After Hours</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="cabinet" class="cabinet">
+  <header class="bar">
+    <a class="brand" href="./" aria-label="Neon Rooftops home"><span class="sigil" aria-hidden="true">◈</span> NEON ROOFTOPS</a>
+    <span class="edition">BENGALURU <i></i> AFTER HOURS</span>
+    <nav aria-label="Game options">
+      <button id="rotate" class="rotate" type="button" aria-label="Rotate game" aria-pressed="false" title="Rotate the game without changing phone settings">↶ <span>Rotate</span></button>
+      <button id="sound" type="button" aria-label="Enable sound" aria-pressed="false">Sound off</button>
+      <button id="pause" type="button" hidden>Pause</button>
+    </nav>
+  </header>
+  <main id="stage" class="stage">
+    <canvas id="game" tabindex="0" aria-label="Neon Rooftops game. Move with A and D or arrows, Space to jump, and Shift or X to dash."></canvas>
+    <section class="hud" id="hud" aria-label="Game status" hidden>
+      <div><span class="hud-label" id="district">DISTRICT 01</span><strong id="levelName">Metro Viaduct</strong></div>
+      <div class="hud-stats"><span title="Signal cells">◈ <b id="score">0</b></span><span id="dashState">DASH READY</span></div>
+    </section>
+    <div id="notice" class="notice" role="status" hidden></div>
+    <section class="cover" id="cover" aria-labelledby="title">
+      <img class="poster-hero" src="art/hero-poster.webp" alt="">
+      <div class="cover-copy">
+        <p class="eyebrow" id="eyebrow"><i></i> BENGALURU / 01:47 AM</p>
+        <h1 id="title">NEON<br><em>ROOFTOPS</em></h1>
+        <p id="storyLine">The power is out, but the city still has a pulse. Cross three districts and bring the rooftop relays back online.</p>
+        <button class="primary" id="action" type="button">Start run <span aria-hidden="true">↗</span></button>
+        <button class="text-button" id="restart" type="button" hidden>Restart from district 1</button>
+        <p class="prompt" id="prompt">03 DISTRICTS <span></span> 01 LAST SIGNAL</p>
+      </div>
+    </section>
+    <section class="touch" id="touch" aria-label="Touch controller" hidden>
+      <div class="movement">
+        <button type="button" data-input="left" aria-label="Move left">◀</button>
+        <button type="button" data-input="right" aria-label="Move right">▶</button>
+      </div>
+      <div class="movement actions">
+        <button type="button" data-input="dash" aria-label="Dash">⌁<small>DASH</small></button>
+        <button type="button" data-input="jump" aria-label="Jump">↑<small>JUMP</small></button>
+      </div>
+    </section>
+    <noscript><p>Enable JavaScript to play Neon Rooftops.</p></noscript>
+  </main>
+  <footer class="footer">
+    <span><b>01:47</b> // A BENGALURU NIGHT RUN</span>
+    <span class="keyboard"><kbd>←</kbd> <kbd>→</kbd> MOVE <kbd>SPACE</kbd> JUMP <kbd>SHIFT</kbd> DASH</span>
+    <span class="phone">TOUCH READY <i></i> ROTATE OPTIONAL</span>
+  </footer>
+</div>
+<script type="module" src="main.mjs"></script>
+</body>
+</html>
