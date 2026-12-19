@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {editorialPrints,type EditorialPrint} from './editorialWall'
 import {COUCH_NAME,REMOTE_NAME} from './couchReveal'
+import {KEEPSAKE_NAME} from './studioShelf'
 
 export const beanbagModels={
   beanbag_olive:'slouched_olive_bean_bag',
@@ -9,10 +10,10 @@ export const beanbagModels={
 export type BeanbagFocus=keyof typeof beanbagModels
 export const isBeanbagFocus=(id:RoomFocus|null):id is BeanbagFocus=>id==='beanbag_olive'||id==='beanbag_russet'
 export const jerseyFocuses=['jerseys','jersey_milan','jersey_neymar'] as const
-export type RoomFocus='tv'|'console'|'minibar'|'couch'|'remote'|'coffee'|'books'|'bed'|typeof jerseyFocuses[number]|BeanbagFocus|EditorialPrint
+export type RoomFocus='tv'|'console'|'minibar'|'couch'|'remote'|'coffee'|'books'|'keepsake'|'bed'|typeof jerseyFocuses[number]|BeanbagFocus|EditorialPrint
 export {editorialPrints}
 export const roomFocusLabels={
-  tv:'Television',console:'PS5',minibar:'Minibar',couch:'Couch',remote:'TV remote',coffee:'Coffee station',books:'Reference shelf',bed:'Bed',
+  tv:'Television',console:'PS5',minibar:'Minibar',couch:'Couch',remote:'TV remote',coffee:'Coffee station',books:'Reference shelf',keepsake:'Keepsake box',bed:'Bed',
   jerseys:'Ronaldo / Real Madrid',jersey_milan:'Kaká / AC Milan',jersey_neymar:'Neymar / Santos',
   beanbag_olive:'Olive beanbag',beanbag_russet:'Russet beanbag',
   room_poster_01:'Afterimage',room_poster_02:'Blue Hour',room_poster_03:'Counterform',
@@ -24,7 +25,7 @@ type Extent=[number,number]
 const mounts={
   tv:'media_tv_replaceable',console:'media_console_replaceable',minibar:'lounge_minibar',remote:REMOTE_NAME,couch:COUCH_NAME,
   jerseys:'real_madrid',jersey_milan:'ac_milan',jersey_neymar:'santos',
-  coffee:'left_wall_coffee_station',books:'studio_reference_shelf',bed:'bedroom_bed',
+  coffee:'left_wall_coffee_station',keepsake:KEEPSAKE_NAME,books:'studio_reference_shelf',bed:'bedroom_bed',
 } as const
 const blockers=['gaming_chair',COUCH_NAME,'desk','interior rear wall'] as const
 const front=new T.Vector3(0,0,1),right=new T.Vector3(1,0,0)
@@ -45,6 +46,13 @@ export function createRoomFocusPicker(root:T.Object3D){
       const node=root.getObjectByName(name)
       return node?[{id,node}]:[]
     })
+  // The sewn bed and espresso housing are denser than their footprint.
+  // Cull these two fixed stations before raycasting their render meshes.
+  const staticFootprints=new Map<T.Object3D,T.Box3>()
+  for(const {id,node} of models)if(id==='coffee'||id==='bed'){
+    node.updateWorldMatrix(true,true)
+    staticFootprints.set(node,new T.Box3().setFromObject(node).expandByScalar(.08))
+  }
   const paper=editorialPrints.flatMap(([id])=>{
     const node=root.getObjectByName(id)
     const extent=node&&plateSize(node)
@@ -65,6 +73,8 @@ export function createRoomFocusPicker(root:T.Object3D){
     let distance=Infinity
     for(const record of models){
       if(!drawn(record.node))continue
+      const footprint=staticFootprints.get(record.node)
+      if(footprint&&!ray.ray.intersectsBox(footprint))continue
       const hit=ray.intersectObject(record.node,true).find(h=>drawn(h.object)&&!(h.object instanceof T.Mesh&&h.object.material instanceof T.MeshBasicMaterial&&h.object.material.transparent))
       if(hit&&hit.distance<distance){distance=hit.distance;id=record.id}
     }
@@ -116,18 +126,27 @@ export function setRoomFocus(camera:T.PerspectiveCamera,root:T.Object3D,id:RoomF
     positions=corners(new T.Vector3(-.46,.006,-.225),new T.Vector3(.41,.905,.61)).map(v=>node.localToWorld(v))
     distance=1.46;side=.16;lift=.19
   }else if(id==='coffee'){
-    centre.copy(node.localToWorld(new T.Vector3(-.025,.735,.046)))
-    positions=corners(new T.Vector3(-.23,.585,-.14),new T.Vector3(.19,.89,.17)).map(v=>node.localToWorld(v))
-    distance=w/h<1.12?.83:.68;side=-.13;lift=.17
+    centre.copy(node.localToWorld(new T.Vector3(-.006,.67,.031)))
+    positions=corners(new T.Vector3(-.239,.41,-.153),new T.Vector3(.235,.914,.198)).map(v=>node.localToWorld(v))
+    distance=w/h<1.12?.96:.82;side=-.16;lift=.23
   }else if(id==='books'){
-    centre.copy(node.localToWorld(new T.Vector3(0,.625,.065)))
-    positions=corners(new T.Vector3(-.335,.31,-.087),new T.Vector3(.335,1.08,.12)).map(v=>node.localToWorld(v))
+    centre.copy(node.localToWorld(new T.Vector3(0,.562,.065)))
+    positions=corners(new T.Vector3(-.335,.07,-.087),new T.Vector3(.335,1.08,.16)).map(v=>node.localToWorld(v))
     distance=1.26;side=-.17;lift=.16
+  }else if(id==='keepsake'){
+    centre.copy(node.localToWorld(new T.Vector3(0,.105,.02)))
+    // Stable envelope: the camera must fit both the closed shell and open lid.
+    positions=corners(new T.Vector3(-.23,-.005,-.105),new T.Vector3(.23,.293,.106)).map(v=>node.localToWorld(v))
+    distance=w/h<1.12?.70:.58;side=.055;lift=.32
   }else if(id==='bed'){
-    centre.copy(node.localToWorld(new T.Vector3(0,.317,.04)))
-    normal.set(-1,0,.19).normalize();tangent.set(.19,0,1).normalize()
-    positions=corners(new T.Vector3(-.59,.042,-1.04),new T.Vector3(.59,.63,1.07)).map(v=>node.localToWorld(v))
-    distance=w/h<1.12?1.98:1.62;side=.26;lift=w/h<1.12?1.18:1.09
+    // From above the inner foot of the bed, looking towards its headboard.
+    // Keep the complete framing path inside the camera-side room shell.
+    const tall=w/h<1.12
+    centre.copy(node.localToWorld(new T.Vector3(0,.37,0)))
+    normal.set(tall?-.37:-.61,0,-1).normalize()
+    tangent.set(-normal.z,0,normal.x)
+    positions=corners(new T.Vector3(-.59,.15,-1.03),new T.Vector3(.59,.70,1.045)).map(v=>node.localToWorld(v))
+    distance=tall?1.79:1.53;side=-.12;lift=tall?1.38:1.32
   }else if(id==='remote'){
     const bounds=new T.Box3().setFromObject(node)
     bounds.getCenter(centre);positions=corners(bounds.min,bounds.max)

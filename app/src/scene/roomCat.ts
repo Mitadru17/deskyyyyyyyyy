@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {CAT_BOWL,CAT_FLOOR,makeCat,makeCatHouse} from './roomCatModel'
+import {CAT_BOWL,CAT_FLOOR,makeCat,makeCatHouse,poseCatLeg} from './roomCatModel'
 
 export type CatAction='pet'|'feed'
 export type CatStatus='Roaming'|'Resting'|'Coming to eat…'|'Eating'|'Enjoying the scratches'|'The path to the bowl is blocked.'
@@ -78,10 +78,10 @@ export function catRoute(start:Point,dest:Point,boxes:readonly Box[]):Point[]|nu
 export function createRoomCat(root:T.Object3D,report:(status:CatStatus)=>void){
   const resident=new T.Group();resident.name='room_cat_corner';resident.userData.decoration=true;root.add(resident)
   const model=makeCat(resident),fixture=makeCatHouse(resident)
-  const {actor,body,head,legs,tail,eyes}=model
-  const box=new T.Box3(),fallback=new T.Vector3(),headWorld=new T.Vector3(),projected=new T.Vector3()
+  const {actor,body,head,legs,tail,eyes,ears,jaw}=model
+  const box=new T.Box3(),fallback=new T.Vector3(),headWorld=new T.Vector3(),dishWorld=new T.Vector3(),projected=new T.Vector3()
   const pointer=new T.Vector2(),ray=new T.Raycaster()
-  let obstacles:Box[]=[],checkedAt=-Infinity,last=NaN,walkCycle=0,stage='Resting' as CatStatus
+  let obstacles:Box[]=[],checkedAt=-Infinity,last=NaN,walkCycle=0,strideAmount=0,restUntil=0,stage='Resting' as CatStatus
   let route:Point[]=[],goal:Point|null=null,arrival=1200,away=0,feeding=false,pending=false,petUntil=-Infinity
   let visible=false
   function status(next:CatStatus){if(next===stage)return;stage=next;report(next)}
@@ -94,6 +94,14 @@ export function createRoomCat(root:T.Object3D,report:(status:CatStatus)=>void){
         // Actor-box bounds follow beanbags as they are dragged/settled without traversing them.
         const p=object.getWorldPosition(fallback)
         obstacles.push({minX:p.x-.235,maxX:p.x+.235,minZ:p.z-.235,maxZ:p.z+.235})
+        continue
+      }
+      if(name==='tv_lamp_left'||name==='tv_lamp_right'){
+        // Lighting decals and the high lampshade are not furniture on the
+        // floor. A whole-group Box3 can cover the doorway and immobilize
+        // the cat even when the light is off (hidden children count).
+        const p=object.getWorldPosition(fallback),r=.112
+        obstacles.push({minX:p.x-r,maxX:p.x+r,minZ:p.z-r,maxZ:p.z+r})
         continue
       }
       box.setFromObject(object)
@@ -111,7 +119,7 @@ export function createRoomCat(root:T.Object3D,report:(status:CatStatus)=>void){
     if(id==='pet'){
       petUntil=now+2600
       status('Enjoying the scratches')
-      if(reduced)head.rotation.y=.14
+      if(reduced){head.rotation.y=.17;head.rotation.z=-.045;eyes.forEach(e=>e.scale.y=.61)}
       return true
     }
     if((feeding||pending))return false
@@ -143,14 +151,19 @@ export function createRoomCat(root:T.Object3D,report:(status:CatStatus)=>void){
     if(!animated){
       if(!reduced)return false
       if(feeding&&now>=arrival)rest(now)
-      else if(now>=petUntil&&stage==='Enjoying the scratches')status('Resting')
+      if(now>=petUntil){
+        if(stage==='Enjoying the scratches')status(feeding?'Eating':pending?'Coming to eat…':'Resting')
+        head.rotation.y=0;head.rotation.z=0
+        eyes.forEach(e=>e.scale.y=1)
+      }
       return false
     }
     const happy=now<petUntil
+    let traveled=0
     if(!happy){
-      if(feeding&&now>=arrival)rest(now)
+      if(feeding&&now>=arrival){rest(now);restUntil=now+2000}
       else if(!route.length&&!feeding){
-        if(now>=arrival)nextDestination(now)
+        if(now>=Math.max(arrival,restUntil))nextDestination(now)
         else if(stage==='Enjoying the scratches')status(pending?'Coming to eat…':'Resting')
       }
       if(route.length){
@@ -169,7 +182,7 @@ export function createRoomCat(root:T.Object3D,report:(status:CatStatus)=>void){
           const turn=angle(actor.rotation.y,Math.atan2(dx,dz))
           actor.rotation.y+=T.MathUtils.clamp(turn,-dt*3.7,dt*3.7)
           const step=Math.min(d,dt*.32*(Math.abs(turn)>.6?.19:1))
-          if(d>0){actor.position.x+=dx/d*step;actor.position.z+=dz/d*step;walkCycle+=step*44}
+          if(d>0){actor.position.x+=dx/d*step;actor.position.z+=dz/d*step;traveled=step;walkCycle+=step/.169}
           if(d<.023)route.shift()
           if(!route.length){
             if(pending){pending=false;feeding=true;arrival=now+4100;status('Eating')}
@@ -180,66 +193,97 @@ export function createRoomCat(root:T.Object3D,report:(status:CatStatus)=>void){
     }
     if(feeding)actor.rotation.y+=T.MathUtils.clamp(angle(actor.rotation.y,-Math.PI/2),-dt*4,dt*4)
     if(!visible)return false
-    const moving=route.length>0&&!happy
-    const breathe=Math.sin(now*.0027)
-    body.position.y=lerp(body.position.y,.172+(moving?.006*Math.sin(walkCycle*2):breathe*.0025),.34)
-    body.rotation.z=lerp(body.rotation.z,moving?.049*Math.cos(walkCycle):.011*breathe,.35)
-    body.rotation.x=lerp(body.rotation.x,feeding?.12:0,.29)
-    head.rotation.x=lerp(head.rotation.x,happy?-.15:feeding?.88+.024*Math.sin(now*.018):Math.sin(now*.0013)*.055,.28)
-    head.rotation.y=lerp(head.rotation.y,happy?.16+.07*Math.sin(now*.004):moving?0:Math.sin(now*.0012)*.19,.2)
-    head.rotation.z=lerp(head.rotation.z,happy?-.135:0,.20)
+    // Distance-driven four-beat walk with ≥2 feet planted across the
+    // stance phase. A stance foot travels backward exactly as fast as the
+    // actor moves forward; only the swing portion lifts off the floor.
+    const moving=route.length>0&&!happy&&!feeding
+    const targetStride=moving&&dt>0?T.MathUtils.clamp(traveled/(dt*.32),0,1):0
+    const k=1-Math.exp(-dt*15)
+    strideAmount=lerp(strideAmount,targetStride,k)
+    const breathe=Math.sin(now*.0027),feetCycle=walkCycle*D
+    const crouching=feeding&&!happy
+    const sniff=now%11300>10100
+    const happyRoll=-.085-.047*Math.sin(now*.009)
+    body.position.y=lerp(body.position.y,crouching?.118:.172+(moving?.006*Math.sin(feetCycle*2)*strideAmount:breathe*.0027),k)
+    body.rotation.z=lerp(body.rotation.z,moving?.041*Math.cos(feetCycle)*strideAmount:happy?.019*Math.sin(now*.008):.008*breathe,k)
+    body.rotation.x=lerp(body.rotation.x,crouching?.16:happy?-.035:0,k)
+    head.position.y=lerp(head.position.y,crouching?.020:.047,k)
+    head.rotation.x=lerp(head.rotation.x,happy?-.23+.039*Math.sin(now*.009):crouching?1.10+.030*Math.sin(now*.025):sniff?.18:Math.sin(now*.0013)*.048,k)
+    head.rotation.y=lerp(head.rotation.y,happy?.125+.074*Math.sin(now*.008):moving||crouching?0:Math.sin(now*.0012)*.18,k*.7)
+    head.rotation.z=lerp(head.rotation.z,happy?happyRoll:0,k)
+    jaw.rotation.x=lerp(jaw.rotation.x,crouching?-.09-.11*(.5+.5*Math.sin(now*.027)):0,k)
     for(const l of legs){
-      const wave=walkCycle+(l.front?0:Math.PI)+(l.side<0?Math.PI:0),s=Math.sin(wave)
-      const flex=moving?Math.max(0,Math.cos(wave))*.59:0
-      l.upper.rotation.x=lerp(l.upper.rotation.x,moving?.47*s:feeding?-.09:0,.42)
-      l.shin.rotation.x=lerp(l.shin.rotation.x,l.front?-flex:flex,.43)
-      l.paw.rotation.x=-l.upper.rotation.x-l.shin.rotation.x
+      const offset=(l.front?.23:0)+(l.side<0?.5:0)
+      const p=T.MathUtils.euclideanModulo(walkCycle+offset,1)
+      if(p<.62){
+        poseCatLeg(l,(.5-p/.62)*.105*strideAmount,0,moving?1:k)
+      }else{
+        const swing=(p-.62)/.38,blend=swing*swing*(3-2*swing)
+        poseCatLeg(l,(blend-.5)*.105*strideAmount,Math.sin(swing*Math.PI)*.022*strideAmount,moving?1:k)
+      }
     }
     tail.forEach((t,i)=>{
-      t.rotation.x=(i===0?.41:.09)+Math.sin(now*.0028-i*.32)*(.07+i*.017)
-      t.rotation.y=Math.sin(now*.0037-i*.61)*(happy?.24:.13)
+      const vertical=(i===0?(happy?.62:.37):.071)+Math.sin(now*.00265-i*.38)*(.064+i*.016)
+      t.rotation.x=lerp(t.rotation.x,vertical,k)
+      t.rotation.y=lerp(t.rotation.y,Math.sin(now*.0035-i*.65)*(happy?.23:.11),k)
+    })
+    ears.forEach((e,i)=>{
+      const flick=(now+2500+i*3190)%8600
+      const twitch=flick<310?Math.sin(flick/310*Math.PI)*.20:0
+      e.rotation.y=lerp(e.rotation.y,(i?1:-1)*(twitch+(happy?.075:0)),k)
+      e.rotation.x=lerp(e.rotation.x,crouching?-.085:0,k)
     })
     const blink=(now+680)%5170
-    for(const e of eyes)e.scale.y=feeding?.48:blink<164?1-Math.sin(Math.PI*blink/164)*.95:1
+    const openness=happy?.39+.13*Math.sin(now*.0042):crouching?.58:1
+    for(const e of eyes)e.scale.y=openness*(blink<168?1-Math.sin(Math.PI*blink/168)*.92:1)
     return true
   }
   function bind(canvas:HTMLCanvasElement,camera:T.Camera,invoke:(action:CatAction)=>void){
-    let rubbing=false,previous=0,startX=0,startY=0,pointerId=-1
-    function headHit(e:PointerEvent){
-      if(!visible||!actor.visible)return false
+    let pressed:CatAction|null=null,previous=0,startX=0,startY=0,pointerId=-1,stroked=false
+    function hit(e:PointerEvent):CatAction|null {
       const surface=canvas.getBoundingClientRect()
+      if(!surface.width||!surface.height)return null
       pointer.set((e.clientX-surface.left)*2/surface.width-1,1-(e.clientY-surface.top)*2/surface.height)
       ray.setFromCamera(pointer,camera)
-      head.getWorldPosition(headWorld)
-      if(ray.ray.distanceSqToPoint(headWorld)>(e.pointerType==='touch'?.086:.065)**2)return false
-      const max=ray.ray.origin.distanceTo(headWorld)-.042
-      const blocking=fixed.concat(movers).some(id=>{
+      head.getWorldPosition(headWorld);fixture.dish.getWorldPosition(dishWorld);dishWorld.y+=.018
+      const tolerance=e.pointerType==='touch'?.094:.067
+      const bowlTolerance=e.pointerType==='touch'?.092:.076
+      const headDistance=visible&&actor.visible?ray.ray.distanceSqToPoint(headWorld)/(tolerance*tolerance):Infinity
+      const bowlDistance=fixture.dish.visible?ray.ray.distanceSqToPoint(dishWorld)/(bowlTolerance*bowlTolerance):Infinity
+      const target=Math.min(headDistance,bowlDistance)>=1?null:headDistance<=bowlDistance?'pet':'feed'
+      if(!target)return null
+      const point=target==='pet'?headWorld:dishWorld
+      const surfaceDepth=ray.ray.origin.distanceTo(point)-.042
+      const blocked=fixed.concat(movers).some(id=>{
         const n=root.getObjectByName(id)
-        return !!n&&n.visible&&ray.intersectObject(n,true).some(x=>x.distance<max&&x.object.visible&&
+        return !!n&&n.visible&&ray.intersectObject(n,true).some(x=>x.distance<surfaceDepth&&x.object.visible&&!x.object.userData.excludeFit&&
           !(x.object instanceof T.Mesh&&x.object.material instanceof T.MeshBasicMaterial&&x.object.material.transparent))
       })
-      return !blocking
+      return blocked?null:target
     }
     function start(e:PointerEvent){
-      if(!e.isPrimary||e.button!==0||!headHit(e))return
-      pointerId=e.pointerId;rubbing=true;previous=performance.now()
+      if(!e.isPrimary||e.button!==0)return
+      const target=hit(e)
+      if(!target)return
+      pointerId=e.pointerId;pressed=target;stroked=false;previous=performance.now()
       startX=e.clientX;startY=e.clientY
       e.stopImmediatePropagation()
     }
     function stroke(e:PointerEvent){
+      if(pressed!=='pet'||e.pointerId!==pointerId)return
       const now=performance.now()
-      if(rubbing&&e.pointerId===pointerId&&now-previous>220&&headHit(e)&&Math.hypot(e.clientX-startX,e.clientY-startY)>=2.5){
-        previous=now;startX=e.clientX;startY=e.clientY;invoke('pet')
+      if(now-previous>190&&Math.hypot(e.clientX-startX,e.clientY-startY)>=2.5&&hit(e)==='pet'){
+        previous=now;startX=e.clientX;startY=e.clientY;stroked=true;invoke('pet')
       }
     }
     function end(e:PointerEvent){
-      if(!rubbing||e.pointerId!==pointerId)return
-      const tap=e.type==='pointerup'&&headHit(e)
-      rubbing=false;pointerId=-1
-      if(tap)invoke('pet')
+      if(!pressed||e.pointerId!==pointerId)return
+      const match=e.type==='pointerup'&&hit(e)===pressed
+      if(match&&!stroked&&Math.hypot(e.clientX-startX,e.clientY-startY)<12)invoke(pressed)
+      leave()
       e.stopImmediatePropagation()
     }
-    function leave(){rubbing=false;pointerId=-1}
+    function leave(){pressed=null;pointerId=-1;stroked=false}
     canvas.addEventListener('pointerdown',start,true)
     canvas.addEventListener('pointermove',stroke,true)
     canvas.addEventListener('pointerup',end,true)
@@ -255,6 +299,7 @@ export function createRoomCat(root:T.Object3D,report:(status:CatStatus)=>void){
   }
   function dispose(){
     root.remove(resident)
+    model.disposeSurface()
     resident.traverse(n=>{if(n instanceof T.Mesh)n.geometry.dispose();if(n instanceof T.SkinnedMesh)n.skeleton.dispose()})
   }
   return {resident,model,fixture,action,update,bind,dispose}

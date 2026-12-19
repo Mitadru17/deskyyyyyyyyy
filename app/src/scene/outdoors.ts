@@ -9,13 +9,13 @@ import {addBalconyDistrict,makeCityGrade} from './balconyDistrict'
 import {createTechCommute} from './techSpine'
 import {createStreetCar} from './streetCarMesh'
 import {createStreetContact,type StreetContactRow} from './streetContact'
-import {streetClock,streetFrame,streetLoop,type TravelDirection} from './streetMotion'
+import {AVENUE_CENTER,AVENUE_LANE_OFFSET,streetClock,streetFrame,streetLoop,type TravelDirection} from './streetMotion'
 import {createBalconyPedestrians} from './balconyPedestrians'
 import * as T from 'three'
 import type { Desk } from '../scene'
 import type { DayPhase, WeatherCondition, WeatherSnapshot } from '../env/weatherProvider'
 
-const BALCONY_ROAD_Z=-1.145
+const BALCONY_ROAD_Z=AVENUE_CENTER
 
 function skyPalette(phase: DayPhase, cond: WeatherCondition) {
   const overcast = cond === 'overcast' || cond === 'rain' || cond === 'heavy_rain' || cond === 'thunder' || cond === 'fog'
@@ -613,7 +613,7 @@ function createStreetTraffic(parent:T.Group,onVisualChanged?:()=>void){
   ]
   // Preserve the historical random consumption before the weather particle setup.
   const looks=Array.from({length:2+3*3},()=>Math.random())
-  const laneHalf=.095
+  const laneHalf=AVENUE_LANE_OFFSET
   const lengths=[.247,.282,.270,.247,.282] as const
   const widths=[.120,.120,.127,.120,.120] as const
   const cars=slots.map(([x,heading],i)=>{
@@ -707,19 +707,32 @@ export function createOutdoors(desk: Desk,onVisualChanged?:()=>void) {
     }
     // A wall-aligned card is clipped by far=10 on the grazing left rays.
     // Reuse the same two triangles, just face the deliberate balcony camera.
-    const depth=camera.far*.74
-    const height=2.24*depth*Math.tan(T.MathUtils.degToRad(camera.getEffectiveFOV()*.5))
-    skyTransform.makeScale(height*camera.aspect,height,1).setPosition(0,0,-depth)
+    const depth=Math.min(7.4,camera.far*.74)
+    // Cover the asymmetric projection as well as the nominal field of view.
+    // Phones offset the optical center to hold the balcony rail in frame.
+    const projection=camera.projectionMatrix.elements
+    const halfW=depth/projection[0],halfH=depth/projection[5]
+    skyTransform.makeScale(halfW*2.15,halfH*2.15,1).setPosition(halfW*projection[8],halfH*projection[9],-depth)
     camera.updateWorldMatrix(true,false);balc.updateWorldMatrix(true,false)
     balcSky.matrixAutoUpdate=false
     balcSky.matrix.copy(inverseBalcony.copy(balc.matrixWorld).invert()).multiply(camera.matrixWorld).multiply(skyTransform)
     balcSky.matrixWorldNeedsUpdate=true
   }
-  const horizon=createBalconyHorizon(balc,onVisualChanged)
   const maps=vistaSurfaces()
   const winVista = createVista(win, false, maps)
   const balcVista = createVista(balc, true, maps, onVisualChanged)
   const precinct=createBalconyPrecinct(balc,onVisualChanged)
+  // Keep the city fixed in the same coordinates as the road and all movers.
+  const horizon=createBalconyHorizon(precinct.district)
+  let expandedCamera:{camera:T.PerspectiveCamera;far:number}|undefined
+  function streetFar(camera?:T.PerspectiveCamera){
+    if(expandedCamera&&expandedCamera.camera!==camera){
+      expandedCamera.camera.far=expandedCamera.far;expandedCamera.camera.updateProjectionMatrix();expandedCamera=undefined
+    }
+    if(camera&&!expandedCamera){
+      expandedCamera={camera,far:camera.far};camera.far=Math.max(29,camera.far);camera.updateProjectionMatrix()
+    }
+  }
   const traffic=createStreetTraffic(precinct.frame,onVisualChanged)
   const pedestrians=createBalconyPedestrians(precinct.frame,BALCONY_STREET_LEVEL,BALCONY_STREET_SETBACK,{frontage:true})
   const winRain = createRainField(0.46, 0.78, 42, -0.07)
@@ -761,6 +774,7 @@ export function createOutdoors(desk: Desk,onVisualChanged?:()=>void) {
         onVisualChanged?.()
       },undefined,()=>{})
     }
+    streetFar(balconyActive?opts.balconySkyCamera:undefined)
     fitBalconySky(balconyActive?opts.balconySkyCamera:undefined)
     horizon.update(opts.balconyOpen&&!opts.hidden,balconyActive?opts.balconySkyCamera:undefined,snap.dayPhase,snap.condition)
     balcVista.setFocused(false,false)
@@ -885,7 +899,7 @@ export function createOutdoors(desk: Desk,onVisualChanged?:()=>void) {
   return {
     update,
     dispose() {
-      disposed=true;porchStone?.dispose();rainTree?.dispose();horizon.dispose();winVista.dispose(); balcVista.dispose();traffic.dispose();pedestrians.dispose();precinct.dispose()
+      disposed=true;streetFar();porchStone?.dispose();rainTree?.dispose();horizon.dispose();winVista.dispose(); balcVista.dispose();traffic.dispose();pedestrians.dispose();precinct.dispose()
       maps.leaf.dispose();maps.plaster.dispose()
       winRain.geo.dispose(); winRain.mat.dispose()
       balcRain.geo.dispose(); balcRain.mat.dispose()

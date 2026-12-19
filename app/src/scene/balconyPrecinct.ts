@@ -1,13 +1,14 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {AVENUE_HALF_WIDTH,AVENUE_CENTER,STREET_EAST,STREET_WEST} from './streetMotion'
 import {BALCONY_STREET_LEVEL as GRADE,BALCONY_STREET_SETBACK as SETBACK} from './walkoutBalcony'
 
 export const PRECINCT_WALK_EDGES={near:[-.895,-.797],far:[-1.515,-1.375],y:.027} as const
 const URL='/models/bengaluru-precinct/'
 type Phase='day'|'dawn'|'dusk'|'night'
 type Batch='asphalt'|'pavers'|'plaster'|'dark'|'light'|'green'
-const R=-1.145
+const R=AVENUE_CENTER
 const ANGLE=-.43
 
 export function createBalconyPrecinct(parent:T.Group,onVisualChanged?:()=>void){
@@ -65,7 +66,8 @@ export function createBalconyPrecinct(parent:T.Group,onVisualChanged?:()=>void){
   // Road where the vehicles actually are: asphalt continues under both
   // ends and through the block. Sidewalk roofs do not mask the road.
   box('dark','#878370',-1.90,-.022,-7.3,44,.031,24.8)
-  box('asphalt','#afa9a1',-2.1,0,R,38.8,.009,.460)
+  const roadWidth=STREET_EAST-STREET_WEST+3.85,roadMiddle=(STREET_EAST+STREET_WEST)/2+.825
+  box('asphalt','#afa9a1',roadMiddle,0,R,roadWidth,.009,AVENUE_HALF_WIDTH*2)
   for(const side of [-1,1]){
     const z=R+side*.304
     box('pavers','#c4b19a',-2.1,.015,z,38.8,.024,side>0?.146:.153)
@@ -123,6 +125,27 @@ export function createBalconyPrecinct(parent:T.Group,onVisualChanged?:()=>void){
     box('plaster',wall,x+w*.24,h+.217,z-d*.17,w*.33,.027,d*.44)
     for(let tank=0;tank<(sage?2:1);tank++)
       add(new T.CylinderGeometry(.049,.049,.079,14),'dark',i===3?'#ae8343':'#4b4c45',x-w*.22+tank*.114,h+.071,z-d*.065)
+    // Express the building mass before adding surface treatment: vertical
+    // concrete bays, real roof coping and a recessed ventilated service core.
+    if(main){
+      for(const side of [-1,1]){
+        const tx=x+side*w*.452
+        box('plaster','#c8bd9e',tx,h*.55,front+.019,w*.060,h*.88,.049)
+        box('dark','#8c8270',tx-w*.034,h*.55,front+.045,.009,h*.87,.006)
+      }
+      box('plaster','#c9bda3',x-w*.16,h+.070,front+.015,w*.73,.045,.075)
+      box('dark','#83796b',x+w*.32,h*.595,front+.016,w*.164,h*.83,.019)
+      for(let panel=0;panel<5;panel++)
+        box('plaster',panel%2?'#aaa38d':'#bdb499',x+w*(.255+panel*.032),h*.595,front+.032,.014,h*.824,.016)
+    }else if(!sage){
+      const tx=x+w*.435
+      box('plaster',i%2?'#b9ad92':'#aaa891',tx,h*.534,front+.014,w*.072,h*.83,.034)
+      box('dark','#7d786c',tx-w*.049,h*.534,front+.030,.007,h*.83,.007)
+      for(let f=0;f<floors;f++){
+        const y=.115+storey*(f+.12)
+        box('plaster',i%2?'#c0ad91':'#c1bfab',x+w*.327,y,front+.012,w*.272,.018,.034)
+      }
+    }
     for(let f=0;f<floors;f++){
       const yy=.12+storey*(f+.55), isLit=main?(f===1||f===3||f===5):((f+2*i)%7===2)
       // Right focal building: truly inset warm window bays; deep thin cast
@@ -161,7 +184,12 @@ export function createBalconyPrecinct(parent:T.Group,onVisualChanged?:()=>void){
       if(main||i%2!==0){
         const deep=main?.107:.061
         box('plaster',wall,bx,yy-bh*.58,front+deep*.42,bw+.075,.043,deep)
+        box('dark',main?'#817964':'#8e7d65',bx,yy-bh*.70,front+deep*.36,bw+.065,.009,deep*.81)
         box('dark','#5a5649',bx,yy-bh*.23,front+deep*.93,bw+.046,.008,.008)
+        for(const returnSide of [-1,1]){
+          box('plaster',wall,bx+returnSide*bw*.56,yy-bh*.40,front+deep*.47,.027,bh*.37,deep*.82)
+          box('dark','#777264',bx+returnSide*bw*.56,yy-bh*.22,front+deep*.47,.031,.007,deep*.86)
+        }
         for(let bar=0;bar<9;bar++)
           box('dark','#57594f',bx+(bar-4)*bw*.127,yy-bh*.40,front+deep*.93,.004,bh*.35,.005)
         if((f+i)%3!==0){
@@ -204,8 +232,7 @@ export function createBalconyPrecinct(parent:T.Group,onVisualChanged?:()=>void){
     if(i%2===1)box('light','#d59b52',gx-gateWidth*.55,.116,edge+.021,.023,.020,.006)
   }
   // Low older houses follow the westward road into the canopy. These
-  // connect the actual geometry to the distant crown line, rather than a
-  // photographic matte meeting an empty road sliver.
+  // connect the foreground continuously into the farther tree canopy.
   for(const [i,x] of [-8.4,-7.55,-6.68,-5.77,-4.93,-4.27].entries()){
     const z=-1.98, w=.57+(i*11%3)*.072, h=.26+(i*17%6)*.028
     const plaster=['#c3b9a1','#d4c3a6','#c7bea3','#b9b7a5','#d9c5a9','#bdac90'][i]
@@ -249,7 +276,7 @@ export function createBalconyPrecinct(parent:T.Group,onVisualChanged?:()=>void){
     box('light','#ffd496',x+.027,h+.020,tipZ,.030,.004,.016)
     focalPools.push([x+.027,tipZ+(i%2?-.063:.063)])
   }
-  // Continuous cables silhouette against the photographed treetops while
+  // Continuous cables silhouette against the farther tree crowns while
   // a small trunk rhythm gives authentic irregular visual depth.
   const wire=(x0:number,x1:number,z:number,yy:number)=>{
     for(let j=0;j<12;j++){

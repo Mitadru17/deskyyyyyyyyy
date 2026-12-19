@@ -2,6 +2,7 @@ import {useEffect,useRef,type MutableRefObject} from 'react'
 import {useThree} from '@react-three/fiber'
 import type {Object3D} from 'three'
 import {createRoomCat,type CatAction,type CatStatus} from './roomCat'
+import {playCatPurr} from './CatPurr'
 export type {CatAction,CatStatus} from './roomCat'
 
 type Props={root:Object3D,active:boolean,ready:boolean,reduced:boolean,
@@ -21,7 +22,8 @@ export function RoomCatLayer({root,active,ready,reduced,control,report}:Props){
     if(!c||!active)return
     let response:number|undefined
     const invoke=(id:CatAction)=>{
-      c.action(id,performance.now(),reduced);invalidate()
+      const acted=c.action(id,performance.now(),reduced);invalidate()
+      if(acted&&id==='pet')playCatPurr()
       // Reduced motion has no loop. Resume semantic status without enabling locomotion.
       if(reduced){
         window.clearTimeout(response)

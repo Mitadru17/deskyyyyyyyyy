@@ -10,7 +10,7 @@ test('cat routes around furniture, reacts to feeding and pet strokes, and honors
  const server=await createServer({configFile:false,cacheDir:'.vite-cat-test',server:{middlewareMode:true,watch:null,ws:false}})
  try{
   const {catRoute,catClear,createRoomCat}=await server.ssrLoadModule('/src/scene/roomCat.ts')
-  const {CAT_HOME,CAT_BOWL,CAT_FLOOR}=await server.ssrLoadModule('/src/scene/roomCatModel.ts')
+  const {CAT_HOME,CAT_BOWL,CAT_FLOOR,CAT_PAW_Y,poseCatLeg}=await server.ssrLoadModule('/src/scene/roomCatModel.ts')
   const box={minX:-.36,maxX:.36,minZ:1.5,maxZ:2.3}
   assert.equal(catRoute({x:0,z:1},{x:0,z:1.7},[box]),null)
   const around=catRoute({x:0,z:1},{x:0,z:2.8},[box])
@@ -29,6 +29,21 @@ test('cat routes around furniture, reacts to feeding and pet strokes, and honors
   assert.equal(cat.fixture.house.position.x,CAT_HOME.x)
   assert.equal(cat.fixture.dish.position.x,CAT_BOWL.x)
   assert(Math.abs(new T.Box3().setFromObject(actor).min.y-CAT_FLOOR)<.003)
+  const skinned=[]
+  actor.traverse(n=>{if(n.isSkinnedMesh)skinned.push(n)})
+  assert.equal(skinned.length,5) // four connected limbs + continuous tail
+  assert.equal(cat.model.legs.length,4)
+  const foot=new T.Vector3()
+  for(const leg of cat.model.legs){
+    const mount=leg.upper.parent.position.z
+    for(const [advance,lift] of [[-.047,0],[0,.019],[.049,0]]){
+      poseCatLeg(leg,advance,lift)
+      actor.worldToLocal(leg.paw.getWorldPosition(foot))
+      assert(Math.abs(foot.y-CAT_PAW_Y-lift)<.0015,'inverse kinematics plants the paw at the sampled height')
+      assert(Math.abs(foot.z-mount-advance)<.0015,'inverse kinematics tracks the target stride distance')
+    }
+    poseCatLeg(leg,0,0)
+  }
   for(let t=0;t<5500;t+=35)cat.update(t,false,true,camera)
   assert(reports.includes('Roaming'))
   assert(Math.hypot(actor.position.x+2.43,actor.position.z-3.28)>.23)
@@ -37,6 +52,10 @@ test('cat routes around furniture, reacts to feeding and pet strokes, and honors
   for(;t<24000&&!reports.includes('Eating');t+=35)cat.update(t,false,true,camera)
   assert(reports.includes('Eating'))
   assert(cat.fixture.food.visible)
+  for(let j=0;j<25;j++)cat.update(t+j*35,false,true,camera)
+  t+=25*35
+  assert(cat.model.body.position.y<.14,'eating lowers the chest toward the bowl')
+  assert(cat.model.head.rotation.x>.93,'eating lowers the muzzle instead of chewing midair')
   assert(Math.abs(actor.position.x-CAT_BOWL.x-.241)<.04)
   assert(cat.action('pet',t,false))
   assert.equal(reports.at(-1),'Enjoying the scratches')
@@ -54,6 +73,16 @@ test('cat routes around furniture, reacts to feeding and pet strokes, and honors
   }
   event('pointerdown');event('pointerup')
   assert.deepEqual(invoked,['pet'])
+  const bowl=cat.fixture.dish.getWorldPosition(new T.Vector3());bowl.y+=.018
+  const bowlView=bowl.clone().add(new T.Vector3(.24,.38,.22))
+  camera.position.copy(bowlView);camera.lookAt(bowl);camera.updateMatrixWorld()
+  const tapBowl=name=>{
+    const e=new Event(name,{cancelable:true})
+    Object.assign(e,{pointerId:2,isPrimary:true,button:0,pointerType:'touch',clientX:450,clientY:255})
+    canvas.dispatchEvent(e)
+  }
+  tapBowl('pointerdown');tapBowl('pointerup')
+  assert.deepEqual(invoked,['pet','feed'])
   end()
   const stopped=actor.position.clone()
   for(let j=0;j<90;j++)cat.update(t+j*35,true,false,camera)

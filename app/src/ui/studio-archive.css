@@ -1,0 +1,29 @@
+.studio-archive{flex:0 0 100%;width:min(340px,100%);max-width:340px;box-sizing:border-box;
+  padding:8px 10px 9px;border:1px solid #8d9caa55;border-radius:7px;background:#101827f2;color:#f0eadf;
+  font:500 11px/1.24 system-ui,sans-serif}
+.studio-archive-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+  margin:0 0 6px;padding-block-end:5px;border-block-end:1px solid #8296b03b}
+.studio-archive-heading>span{color:#adad9b;font:700 9px/1.3 ui-monospace,monospace;letter-spacing:.09em}
+.studio-archive-heading>strong{font-size:12px}
+.studio-books ul{list-style:none;margin:0;padding:0 2px 0 0;display:grid;grid-template-columns:1fr 1fr;gap:5px 8px;
+  max-height:min(180px,26dvh);overflow-y:auto;scrollbar-width:thin;overscroll-behavior:contain}
+.studio-books ul:focus-visible{outline:1px solid #b8d7ef;outline-offset:2px}
+.studio-books li{display:flex;gap:5px;align-items:stretch;padding:3px 0;border-block-end:1px solid #8296b033}
+.studio-spine-chip{display:block;flex:0 0 4px;min-height:13px;border-radius:1px}
+.studio-books li strong,.studio-books li small{display:block}
+.studio-books li small{margin-block-start:2px;color:#b5bdce;font-size:9px}
+.studio-keepsake figure{margin:0;max-width:252px;margin-inline:auto}
+.studio-keepsake figure img{display:block;width:100%;max-height:min(145px,26dvh);object-fit:contain;background:#242536;border-radius:4px}
+.studio-keepsake figcaption,.studio-keepsake p{margin:4px 0 0;color:#b5bdce;font:500 10px/1.3 system-ui}
+.studio-photo-empty{display:flex;justify-content:center;gap:8px;padding:3px 0 2px}
+.studio-photo-empty span{display:grid;place-items:center;width:46px;height:43px;border-radius:1px;
+  border:4px solid #dcceab;border-bottom:9px solid #dcceab;background:#383848;color:#d9d9cb;font:700 10px/1 monospace}
+.studio-photo-empty span:first-child{transform:rotate(-6deg)}
+.studio-photo-empty span:last-child{transform:rotate(6deg)}
+.studio-photo-nav{display:flex;justify-content:center;align-items:center;gap:10px;margin-top:5px}
+.studio-photo-nav button{min-width:44px}
+@media(max-width:700px){
+  .studio-archive{max-width:100%}
+  .studio-books ul{max-height:min(126px,23dvh)}
+}
+@media(max-height:450px){.studio-archive{padding-block:5px}.studio-archive-heading{margin-block-end:3px}.studio-books ul{max-height:88px}}

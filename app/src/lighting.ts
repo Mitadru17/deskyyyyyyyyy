@@ -160,9 +160,11 @@ export function lighting(desk:Desk){
       threeScene.environmentIntensity=(0.055+room*0.19+lamp*0.07)*(1+(cfg.envMult*bright-1)*moodWeight)
     }
     clock.visible=s.phase==='explore'||p.tablet
-    stack.color.set(cfg.stackColor)
-    stack.intensity=.77*bank*(1+(bright-1)*0.5*moodWeight)
-    notebook.intensity=.24*lap
+    ;(stack.material as T.MeshBasicMaterial).color.set(cfg.stackColor)
+    stack.material.opacity=.47*bank*(1+(bright-1)*0.5*moodWeight)
+    notebook.material.opacity=.27*lap
+    stack.visible=stack.material.opacity>.002
+    notebook.visible=notebook.material.opacity>.002
     ;(wash.material as T.MeshBasicMaterial).color.set(cfg.washColor)
     wash.material.opacity=.62*bank*(1+(bright-1)*0.35*moodWeight)
     bounce.material.opacity=.30*bank
@@ -205,13 +207,15 @@ export function lighting(desk:Desk){
       }else b.material.emissive.copy(b.baseEmissive)
       b.material.emissiveIntensity=b.baseIntensity*level
     }
-    for(const {id,glass,led,slate} of screens){
+    // Keep screens present for their short power-down fade instead of hiding
+    // them on the first switch frame.
+    for(const item of screens){
+      const {id,glass,led}=item
       led.visible=p[id]
-      glass.visible=p[id]
-      if(glass.material.map&&glass.material.map!==startup&&glass.material.map!==slate)refreshSlates()
-      const currentSlate=screens.find(x=>x.id===id)!.slate
-      glass.material.map=id==='laptop'&&s.phase==='laptop_booting'?startup:currentSlate
+      if(glass.material.map&&glass.material.map!==startup&&glass.material.map!==item.slate)refreshSlates()
+      glass.material.map=id==='laptop'&&s.phase==='laptop_booting'?startup:item.slate
       glass.material.opacity=fade(id,p[id],id==='laptop'?400:280)
+      glass.visible=glass.material.opacity>.002
     }
     for(const item of desk.setup)item.visible=!s.removed.has(item.userData.id as Paper)
     for(const {id,node,plane,erase} of dust){

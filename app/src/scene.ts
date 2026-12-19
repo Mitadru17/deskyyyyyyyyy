@@ -280,8 +280,19 @@ function room(k:Kit) {
     root.add(source)
     return source
   }
-  const stack=light('#395bff',.77,[.06,.44,-.135],1.4)
-  const notebook=light('#435fff',.24,[-.44,.33,-.033],.81)
+  // Screen afterglow belongs on the plaster and desk, not in every
+  // physically lit shader in the room. These bounded surfaces never cast shadows.
+  const stack=haze(wall,[.06,.41,.007],1.39,1.08,'#395bff',0)
+  stack.name='stacked display local afterglow'
+  const notebook=haze(wall,[-.44,.285,.008],.87,.72,'#435fff',0)
+  notebook.name='notebook local afterglow'
+  for(const spill of [stack,notebook]){
+    spill.material.blending=T.AdditiveBlending
+    spill.material.toneMapped=false
+    spill.visible=false
+    spill.userData.excludeFit=true
+    spill.raycast=()=>{}
+  }
   light('#ff8d66',.6,[.93,.5,.12],1.18)
   return {
     footballJerseys,

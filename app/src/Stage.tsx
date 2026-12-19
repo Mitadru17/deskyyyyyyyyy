@@ -2,6 +2,7 @@ import {attachCeilingAccent} from './scene/ceilingAccent'
 import type {CeilingAccent} from './state/ceilingAccent'
 import type {AccessoryColors} from './state/accessoryColors'
 import { updatePlants } from './scene/plants'
+import { mountRoomMotes } from './scene/roomMotes'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useCallback,useEffect, useLayoutEffect, useRef, useState, type Dispatch } from 'react'
 import { PCFShadowMap, SRGBColorSpace, NoToneMapping, Raycaster, Vector2, Vector3, PerspectiveCamera, PMREMGenerator, type Camera, type Object3D } from 'three'
@@ -30,6 +31,9 @@ import {updateMinibar} from './scene/minibar'
 import {beanbagModels,createRoomFocusPicker,editorialPrints,isRoomPoster,jerseyFocuses,roomFocusLabels,type RoomFocus} from './scene/roomFocus'
 import {RoomCatLayer,type CatAction,type CatStatus} from './scene/RoomCatLayer'
 import {createCouchReveal} from './scene/couchReveal'
+import {createKeepsakeLid} from './scene/studioShelf'
+import {KeepsakeGallery,StudioReadList} from './ui/StudioArchive'
+import {BedGame} from './ui/BedGame'
 import './ui/room-focus.css'
 import { weatherStore, type WeatherSnapshot } from './env/weatherProvider'
 import { audioEngine } from './audio/audioEngine'
@@ -91,12 +95,15 @@ function Model({screen,roomView,roomFocus=null,focusRoom,balconyView,enterBalcon
   const [roomActions]=useState(()=>createRoomInteractions(desk.root))
   const [pickRoomFocus]=useState(()=>createRoomFocusPicker(desk.root))
   const [couch]=useState(()=>createCouchReveal(desk.root))
+  const [keepsakeLid]=useState(()=>createKeepsakeLid(desk.root))
   const glbRef=useRef<LoadedModelsHandle|null>(null)
   const watchRef=useRef<ReturnType<typeof mountWristwatch>|null>(null)
   const idleMotion=useRef(false)
   const headPointer=useRef({x:0,y:0})
   const {gl,scene,camera,size,invalidate,setDpr,setSize}=useThree()
   const [outdoors]=useState(()=>createOutdoors(desk,invalidate))
+  const [motes]=useState(()=>mountRoomMotes(desk.roomNodes.win))
+  useEffect(()=>()=>motes.dispose(),[motes])
   // On portrait, entering balcony focus expands the host independently of
   // the window viewport. Keep the R3F backing size in sync even if the default
   // measure callback coalesces the seated and expanded rectangles.
@@ -221,14 +228,16 @@ function Model({screen,roomView,roomFocus=null,focusRoom,balconyView,enterBalcon
     const rest=roomView&&roomFocus==='bed'&&roomActions.resting()
     const accentMotion=ceilingLed.update(rest?{...ledSetting,mode:'off'}:ledSetting,now,reduced,state.phase==='explore',idle&&roomView&&!roomFocus)
     const jerseysMoving=desk.roomNodes.footballJerseys.update(camera,now,idle)
-    idleMotion.current=plantMotion||viewMotion||accentMotion||jerseysMoving
+    const moteMotion=motes.update(camera,now,w,idle&&rc&&roomView&&!roomFocus&&!balconyView&&!windowView&&quality!=='lite',gl.getPixelRatio())
+    idleMotion.current=plantMotion||viewMotion||accentMotion||jerseysMoving||moteMotion
     const ext=outdoors.update(now,w,{reduced:reduced||(!rc&&!bo),rightOpen:rc,rightVisible,balconyOpen:bo,windowFocused:windowView,balconyFocus:balconyView,balconySkyCamera:balconyView&&camera instanceof PerspectiveCamera?camera:undefined,hidden})
     const can=desk.objects.get('monster_can')?.getObjectByName('glb_visual_monster_can')
     const fridgeMoving=updateMinibar(desk.root,can,now,reduced)
     const roomMotion=roomActions.update(now,reduced,camera,idle)
     idleMotion.current ||= roomMotion.airMoving
     const remoteMoving=couch.update(now,reduced)
-    if(fridgeMoving||roomMotion.moving||remoteMoving)invalidate()
+    const keepsakeMoving=keepsakeLid.update(roomView&&!balconyView&&!windowView&&roomFocus==='keepsake',now,reduced)
+    if(fridgeMoving||roomMotion.moving||remoteMoving||keepsakeMoving)invalidate()
     const moving=lights.update(state,reduced,now,glbRef.current?.emissives,scene,rest?'lights_low':m,rest?0:b,rest?false:rl,lo,rc,bo,sp,sv,ext.spillColor,ext.spillMult*(rest?.35:1),glbRef.current?.getSpeakerVolKnob(),w,acColors)
     // Colors, power fades, and camera motion do not change the key's depth map.
     const key=desk.light.key
@@ -338,6 +347,7 @@ function Model({screen,roomView,roomFocus=null,focusRoom,balconyView,enterBalcon
       if(focal&&focal!==roomFocus)return {kind:'focus',id:focal}
       if(focal==='remote'&&couch.powerHit(ray))return {kind:'action',id:'tv'}
       if(focal==='bed')return {kind:'action',id:'rest'}
+      if(focal==='coffee'&&roomActions.coffeeHit(ray))return {kind:'action',id:'brew'}
       if(focal==='couch'&&couch.pick(ray))return {kind:'couchReveal',id:'remote'}
       if(focal==='tv'||focal==='console')return {kind:'action',id:focal}
       const action=roomActions.pick(ray)
@@ -348,6 +358,7 @@ function Model({screen,roomView,roomFocus=null,focusRoom,balconyView,enterBalcon
     }
     function roomToggle(id:RoomAction){
       if(!roomView||balconyView||windowView||latest.current.state.phase!=='explore')return
+      if(id==='brew')audioEngine.playSfx('knob')
       setRoomSettings(roomActions.toggle(id));invalidate()
     }
     roomControl.current=roomToggle
@@ -615,10 +626,17 @@ export default function Stage(props:Props){
   <div className={'room-actions'+(roomFocus?' room-actions-focused':'')} role="group"
     aria-label={roomFocus?'Room close-up controls':'Room controls'} data-room-focus={roomFocus??undefined}>
     {roomFocus?<><span className="room-focus-title" aria-live="polite">{roomFocusLabels[roomFocus]}</span>
-      <button type="button" onClick={()=>focusRoom(roomFocus==='remote'?'couch':null)}>{roomFocus==='remote'?'Back to couch':'Back to room'}</button>
+      <button type="button" onClick={()=>focusRoom(roomFocus==='remote'?'couch':roomFocus==='keepsake'?'books':null)}>{roomFocus==='remote'?'Back to couch':roomFocus==='keepsake'?'Back to shelf':'Back to room'}</button>
       {roomFocus==='couch'&&<><button type="button" aria-pressed={couchRevealed} onClick={()=>couchControl.current?.()}>{couchRevealed?'Hide remote':'Reveal remote'}</button>
         {couchRevealed&&<button type="button" onClick={()=>focusRoom('remote')}>Inspect remote</button>}</>}
-      {roomFocus==='bed'&&<button type="button" aria-pressed={roomSettings.rest} onClick={()=>roomControl.current?.('rest')}>{roomSettings.rest?'Brighten room':'Rest: dim room'}</button>}
+      {roomFocus==='bed'&&<><button type="button" aria-pressed={roomSettings.rest} onClick={()=>roomControl.current?.('rest')}>{roomSettings.rest?'Brighten room':'Rest: dim room'}</button><BedGame/></>}
+      {roomFocus==='coffee'&&<button type="button" aria-pressed={roomSettings.brew}
+        onClick={()=>roomControl.current?.('brew')}>{roomSettings.brew?'Reset cup':'Brew espresso'}</button>}
+      {roomFocus==='books'&&<>
+        <button type="button" onClick={()=>focusRoom('keepsake')}>Open keepsake box</button>
+        <StudioReadList/>
+      </>}
+      {roomFocus==='keepsake'&&<KeepsakeGallery/>}
       {roomFocus==='tv'&&lampButtons}
       {kitIndex>=0&&<button type="button" onClick={()=>focusRoom(jerseyFocuses[(kitIndex+1)%jerseyFocuses.length])}>Next jersey</button>}
       {roomFocus==='remote'&&<p className="remote-detail"><strong>Behind the setup</strong><span>MURY makes interactive websites and graphic design. This room puts both into one portfolio.</span></p>}

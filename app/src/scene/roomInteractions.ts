@@ -2,13 +2,15 @@ import * as T from 'three'
 import {minibarHit,toggleMinibar} from './minibar'
 import {mountAirflow} from './airflow'
 import {selectTvInput} from './mediaSetup'
-import {tvLamps} from './tvLamps'
+import {createCoffeeBrewer} from './coffeeStation'
+import {tvLamps,tvLampPool} from './tvLamps'
 
-export type RoomAction='fridge'|'pillow'|'tv'|'console'|'ac'|'rest'|typeof tvLamps[number]
+export type RoomAction='brew'|'fridge'|'pillow'|'tv'|'console'|'ac'|'rest'|typeof tvLamps[number]
 export type RoomSettings=Record<RoomAction,boolean>
-export const roomDefaults:RoomSettings={fridge:false,pillow:false,tv:false,console:false,ac:false,rest:false,tv_lamp_left:false,tv_lamp_right:false}
+export const roomDefaults:RoomSettings={brew:false,fridge:false,pillow:false,tv:false,console:false,ac:false,rest:false,tv_lamp_left:false,tv_lamp_right:false}
 
 export function createRoomInteractions(root:T.Object3D){
+  const brewer=createCoffeeBrewer(root)
   const pillow=root.getObjectByName('room_sofa_accent_cushion')
   const tv=root.getObjectByName('media_tv_replaceable')
   const screen=root.getObjectByName('media_tv_screen')
@@ -20,8 +22,8 @@ export function createRoomInteractions(root:T.Object3D){
   const louvers=root.getObjectByName('room_ac_louvers')
   const lamps=Object.fromEntries(tvLamps.map(id=>{
     const node=root.getObjectByName(id)
-    return [id,{node,light:node?.getObjectByName('switchable TV lamp pool'),shade:node?.getObjectByName('linen lamp shade')}]
-  })) as Record<typeof tvLamps[number],{node?:T.Object3D;light?:T.Object3D;shade?:T.Object3D}>
+    return [id,{node,pool:tvLampPool(node),amount:0}]
+  })) as Record<typeof tvLamps[number],{node?:T.Object3D;pool:ReturnType<typeof tvLampPool>;amount:number}>
   const state={...roomDefaults}
   const homes=pillow?.position.clone(),tilt=pillow?.rotation.z??0
   const fabric=pillow instanceof T.Mesh&&pillow.material instanceof T.MeshStandardMaterial?pillow.material:null
@@ -43,7 +45,7 @@ export function createRoomInteractions(root:T.Object3D){
     return null
   }
   function toggle(id:RoomAction){
-    state[id]=id==='fridge'?toggleMinibar(root):!state[id]
+    state[id]=id==='fridge'?toggleMinibar(root):id==='brew'?brewer.toggle():!state[id]
     if(id==='tv'&&screen)screen.visible=state.tv
     if(id==='console'){
       if(consoleLed instanceof T.Mesh&&consoleLed.material instanceof T.MeshBasicMaterial)
@@ -51,12 +53,6 @@ export function createRoomInteractions(root:T.Object3D){
       if(screen)selectTvInput(screen,state.console)
     }
     if(id==='ac'&&light)light.visible=state.ac
-    if(id==='tv_lamp_left'||id==='tv_lamp_right'){
-      const {light,shade}=lamps[id]
-      if(light)light.visible=state[id]
-      if(shade instanceof T.Mesh&&shade.material instanceof T.MeshStandardMaterial)
-        shade.material.emissiveIntensity=state[id]?.38:0
-    }
     return {...state}
   }
   function update(now:number,reduced:boolean,camera?:T.Camera,idle=true){
@@ -76,8 +72,17 @@ export function createRoomInteractions(root:T.Object3D){
       if(fabric&&linen)fabric.color.copy(linen).lerp(accent,s)
     }
     if(louvers&&dirty)louvers.rotation.x=T.MathUtils.lerp(.06,-.36,a)
+    let lampMotion=false
+    const lampStep=reduced?1:1-Math.exp(-dt/56)
+    for(const id of tvLamps){
+      const lamp=lamps[id],target=Number(state[id]),d=target-lamp.amount
+      const next=reduced||Math.abs(d)<.003?target:lamp.amount+lampStep*d
+      if(next!==lamp.amount){lamp.amount=next;lamp.pool?.set(next)}
+      lampMotion||=next!==target
+    }
     const airMoving=breeze?.(now,a,reduced||!idle,camera)??false
-    return {moving:a!==Number(state.ac)||s!==Number(state.pillow),airMoving}
+    const brewMotion=brewer.update(now,reduced)
+    return {moving:lampMotion||brewMotion||a!==Number(state.ac)||s!==Number(state.pillow),airMoving}
   }
-  return {pick,toggle,update,resting:()=>state.rest}
+  return {pick,toggle,update,coffeeHit:brewer.hit,resting:()=>state.rest}
 }

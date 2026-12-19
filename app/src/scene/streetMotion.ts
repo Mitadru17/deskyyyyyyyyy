@@ -4,6 +4,9 @@ import * as T from 'three'
 // The visible avenue is an interior slice of this route, never its ends.
 export const STREET_WEST=-20.40
 export const STREET_EAST=14.55
+export const AVENUE_CENTER=-1.145
+export const AVENUE_HALF_WIDTH=.230
+export const AVENUE_LANE_OFFSET=.095
 export const STREET_NEAR_SIDEWALK=-.879
 export const STREET_FAR_SIDEWALK=-1.446
 
